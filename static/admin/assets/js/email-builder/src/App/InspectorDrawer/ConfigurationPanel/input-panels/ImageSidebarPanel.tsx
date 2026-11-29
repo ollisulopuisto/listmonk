@@ -1,3 +1,4 @@
+import type { ZodError } from 'zod';
 import {
   VerticalAlignBottomOutlined,
   VerticalAlignCenterOutlined,
@@ -20,7 +21,7 @@ type ImageSidebarPanelProps = {
   setData: (v: ImageProps) => void;
 };
 export default function ImageSidebarPanel({ data, setData }: ImageSidebarPanelProps) {
-  const [, setErrors] = useState<Zod.ZodError | null>(null);
+  const [, setErrors] = useState<ZodError | null>(null);
 
   const updateData = (d: unknown) => {
     const res = ImgPropsSchema.safeParse(d);
