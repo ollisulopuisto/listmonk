@@ -6,6 +6,9 @@ COPY static/admin/package.json static/admin/bun.lock ./
 RUN bun install --frozen-lockfile
 
 COPY static/admin ./
+# The visual editor bundle is built from source (not committed), and the
+# admin build copies its dist/ output.
+RUN cd assets/js/email-builder && bun install --frozen-lockfile && bun --bun run build
 RUN bun run build
 
 # Stage 2: Build Backend

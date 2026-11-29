@@ -24,6 +24,10 @@ const (
 // QueryCampaigns retrieves paginated campaigns optionally filtering them by the given arbitrary
 // query expression. It also returns the total number of records in the DB.
 func (c *Core) QueryCampaigns(searchStr string, statuses, tags []string, typ, orderBy, order string, listID int, getAll bool, permittedLists []int, offset, limit int) (models.Campaigns, int, error) {
+	// Campaign end times use the last update timestamp.
+	if orderBy == "ended_at" {
+		orderBy = "updated_at"
+	}
 	queryStr, stmt := makeSearchQuery(searchStr, orderBy, order, c.q.QueryCampaigns, campQuerySortFields)
 
 	if statuses == nil {
@@ -295,6 +299,10 @@ func (c *Core) UpdateCampaignStatus(id int, status string) (models.Campaign, err
 	}
 
 	if n, _ := res.RowsAffected(); n == 0 {
+		if status == models.CampaignStatusRunning || status == models.CampaignStatusScheduled {
+			return models.Campaign{}, echo.NewHTTPError(http.StatusBadRequest, c.i18n.T("campaigns.fieldInvalidListIDs"))
+		}
+
 		return models.Campaign{}, echo.NewHTTPError(http.StatusBadRequest,
 			c.i18n.Ts("globals.messages.notFound", "name", "{globals.terms.campaign}", "error", pqErrMsg(err)))
 	}
@@ -352,10 +360,10 @@ func (c *Core) DeleteCampaigns(ids []int, query string, statuses, tags []string,
 	return nil
 }
 
-// CampaignHasLists checks if a campaign has any of the given list IDs.
-func (c *Core) CampaignHasLists(id int, listIDs []int) (bool, error) {
+// CampaignHasLists checks for a permitted list, optionally requiring all lists to be permitted.
+func (c *Core) CampaignHasLists(id int, listIDs []int, requireAll bool) (bool, error) {
 	has := false
-	if err := c.q.CampaignHasLists.Get(&has, id, pq.Array(listIDs)); err != nil {
+	if err := c.q.CampaignHasLists.Get(&has, id, pq.Array(listIDs), requireAll); err != nil {
 		c.log.Printf("error checking campaign lists: %v", err)
 		return false, echo.NewHTTPError(http.StatusInternalServerError,
 			c.i18n.Ts("globals.messages.errorFetching", "name", "{globals.terms.campaign}", "error", pqErrMsg(err)))
