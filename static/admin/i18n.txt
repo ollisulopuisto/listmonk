@@ -63,6 +63,7 @@ editor.contentType.plain
 editor.contentType.visual
 editor.contentType.emailmd
 lists.confirmDelete
+lists.deleted
 lists.confirmSub
 lists.optinTo
 lists.newList

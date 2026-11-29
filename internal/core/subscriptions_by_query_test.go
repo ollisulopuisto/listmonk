@@ -94,9 +94,9 @@ func TestSubscriptionByQueryActionsRejectInjection(t *testing.T) {
 		assertBadRequest(t, "UnsubscribeListsByQuery", q,
 			c.UnsubscribeListsByQuery("", q, []int{1}, []int{2}, "", ""))
 		assertBadRequest(t, "BlocklistSubscribersByQuery", q,
-			c.BlocklistSubscribersByQuery("", q, []int{1}, "", ""))
+			c.BlocklistSubscribersByQuery("", q, []int{1}, "", "", nil))
 		assertBadRequest(t, "DeleteSubscribersByQuery", q,
-			c.DeleteSubscribersByQuery("", q, []int{1}, "", ""))
+			c.DeleteSubscribersByQuery("", q, []int{1}, "", "", nil))
 	}
 }
 
@@ -243,9 +243,9 @@ func TestSubscriptionByQueryActionsSourceListBoundaryPG(t *testing.T) {
 		assertBadRequest(t, "UnsubscribeListsByQuery", inj,
 			c.UnsubscribeListsByQuery("", inj, []int{1}, []int{1}, "", ""))
 		assertBadRequest(t, "BlocklistSubscribersByQuery", inj,
-			c.BlocklistSubscribersByQuery("", inj, []int{1}, "", ""))
+			c.BlocklistSubscribersByQuery("", inj, []int{1}, "", "", nil))
 		assertBadRequest(t, "DeleteSubscribersByQuery", inj,
-			c.DeleteSubscribersByQuery("", inj, []int{1}, "", ""))
+			c.DeleteSubscribersByQuery("", inj, []int{1}, "", "", nil))
 	}
 
 	after := subListRows(t, c)
