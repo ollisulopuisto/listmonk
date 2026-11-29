@@ -44,6 +44,12 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Build email builder
+        working-directory: static/admin/assets/js/email-builder
+        run: |
+          bun install --frozen-lockfile
+          bun --bun run build
+
       - name: Build admin assets
         run: bun run build
 
