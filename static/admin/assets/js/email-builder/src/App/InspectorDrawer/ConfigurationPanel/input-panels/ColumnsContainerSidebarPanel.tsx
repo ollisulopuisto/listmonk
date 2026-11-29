@@ -1,3 +1,4 @@
+import type { ZodError } from 'zod';
 import React, { useState } from 'react';
 
 import {
@@ -23,7 +24,7 @@ type ColumnsContainerPanelProps = {
   setData: (v: ColumnsContainerProps) => void;
 };
 export default function ColumnsContainerPanel({ data, setData }: ColumnsContainerPanelProps) {
-  const [, setErrors] = useState<Zod.ZodError | null>(null);
+  const [, setErrors] = useState<ZodError | null>(null);
   const updateData = (d: unknown) => {
     const res = ColumnsContainerPropsSchema.safeParse(d);
     if (res.success) {

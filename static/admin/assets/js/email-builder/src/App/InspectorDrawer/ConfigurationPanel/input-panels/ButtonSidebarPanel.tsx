@@ -1,3 +1,4 @@
+import type { ZodError } from 'zod';
 import React, { useState } from 'react';
 
 import { ToggleButton } from '@mui/material';
@@ -14,7 +15,7 @@ type ButtonSidebarPanelProps = {
   setData: (v: ButtonProps) => void;
 };
 export default function ButtonSidebarPanel({ data, setData }: ButtonSidebarPanelProps) {
-  const [, setErrors] = useState<Zod.ZodError | null>(null);
+  const [, setErrors] = useState<ZodError | null>(null);
 
   const updateData = (d: unknown) => {
     const res = ButtonPropsSchema.safeParse(d);

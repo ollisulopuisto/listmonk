@@ -64,7 +64,7 @@ export default function TuneMenu({ blockId }: Props) {
               style: block.data.style,
               props: {
                 ...block.data.props,
-                columns: block.data.props?.columns?.map((c) => ({
+                columns: block.data.props?.columns?.map((c: { childrenIds?: string[] | null }) => ({
                   childrenIds: filterChildrenIds(c.childrenIds),
                 })),
               },
@@ -99,7 +99,7 @@ export default function TuneMenu({ blockId }: Props) {
       if (cloned.type === 'Container' && cloned.data.props?.childrenIds) {
         cloned.data.props.childrenIds = cloned.data.props.childrenIds.map(cloneBlock);
       } else if (cloned.type === 'ColumnsContainer' && cloned.data.props?.columns) {
-        cloned.data.props.columns = cloned.data.props.columns.map((c) => ({
+        cloned.data.props.columns = cloned.data.props.columns.map((c: { childrenIds?: string[] | null }) => ({
           childrenIds: c.childrenIds?.map(cloneBlock) ?? [],
         }));
       }
@@ -160,7 +160,7 @@ export default function TuneMenu({ blockId }: Props) {
               style: entry.data.style,
               props: {
                 ...entry.data.props,
-                columns: entry.data.props?.columns?.map((c) => ({
+                columns: entry.data.props?.columns?.map((c: { childrenIds?: string[] | null }) => ({
                   childrenIds: insertAfter(c.childrenIds),
                 })),
               },
@@ -227,7 +227,7 @@ export default function TuneMenu({ blockId }: Props) {
               style: block.data.style,
               props: {
                 ...block.data.props,
-                columns: block.data.props?.columns?.map((c) => ({
+                columns: block.data.props?.columns?.map((c: { childrenIds?: string[] | null }) => ({
                   childrenIds: moveChildrenIds(c.childrenIds),
                 })),
               },

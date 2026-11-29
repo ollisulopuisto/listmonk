@@ -1,3 +1,4 @@
+import type { ZodError } from 'zod';
 import React, { useState } from 'react';
 
 import { ToggleButton } from '@mui/material';
@@ -13,7 +14,7 @@ type HeadingSidebarPanelProps = {
   setData: (v: HeadingProps) => void;
 };
 export default function HeadingSidebarPanel({ data, setData }: HeadingSidebarPanelProps) {
-  const [, setErrors] = useState<Zod.ZodError | null>(null);
+  const [, setErrors] = useState<ZodError | null>(null);
 
   const updateData = (d: unknown) => {
     const res = HeadingPropsSchema.safeParse(d);

@@ -1,3 +1,4 @@
+import type { ZodError } from 'zod';
 import React, { useState } from 'react';
 
 import { HeightOutlined } from '@mui/icons-material';
@@ -11,7 +12,7 @@ type SpacerSidebarPanelProps = {
   setData: (v: SpacerProps) => void;
 };
 export default function SpacerSidebarPanel({ data, setData }: SpacerSidebarPanelProps) {
-  const [, setErrors] = useState<Zod.ZodError | null>(null);
+  const [, setErrors] = useState<ZodError | null>(null);
 
   const updateData = (d: unknown) => {
     const res = SpacerPropsSchema.safeParse(d);
