@@ -759,13 +759,13 @@ func validateQueryTables(ctx context.Context, db *sqlx.DB, query string, allowed
 	}
 
 	var plan string
-	// codeql[go/sql-injection]
 	// `query` is an interpolated subscriber filter expression that has already passed
 	// sanitizeSQLExp (rejects multi-statement input, SQL comments and DDL/DML keywords)
 	// and is executed here as EXPLAIN inside a read-only transaction. The resulting plan
 	// is only inspected for relation names, which are checked against an allowlist; the
 	// plan itself is never executed against user data. Intentional permission-gated
 	// subscribers:sql_query feature; CodeQL cannot model the combined defences.
+	// codeql[go/sql-injection]
 	if err = tx.QueryRowContext(ctx, "EXPLAIN (FORMAT JSON) "+query, args...).Scan(&plan); err != nil {
 		return err
 	}
