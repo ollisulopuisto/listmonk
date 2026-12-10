@@ -138,6 +138,8 @@ $ helm upgrade \
 <br />
 <a href="https://pethost.dev/templates/listmonk/"><img loading="lazy" src="https://listmonk.app/static/images/host-pethost.svg" alt="Deploy on Pethost" style="max-width: 150px;" /></a>
 <br />
+<a href="https://weeny.cloud/deploy/listmonk"><img loading="lazy" src="/static/images/host-weeny-cloud.svg" alt="Deploy on Weeny.Cloud" style="max-width: 150px;" /></a>
+<br />
 <a href="https://podway.io/start?app=listmonk&ref=docs-listmonk"><img loading="lazy" src="https://listmonk.app/static/images/host-podway.svg" alt="Deploy on podway" style="max-width: 150px;" /></a>
 <br />
 <a href="https://www.simafri.com/en/guides/self-host-listmonk/"><img loading="lazy" src="https://listmonk.app/static/images/host-simafri.svg" alt="Self-host on Simafri" style="max-width: 150px;" /></a>
@@ -148,7 +150,11 @@ $ helm upgrade \
 <br />
 <a href="https://docs.controlplane.com/template-catalog/templates/listmonk?utm_source=listmonk&utm_medium=homepage&utm_campaign=upstream-listmonk"><img loading="lazy" src="https://listmonk.app/static/images/host-controlplane.svg" alt="Deploy on Control Plane" style="max-width: 150px;" /></a>
 <br />
+<a href="https://noderings.com/deploy/listmonk"><img loading="lazy" src="https://listmonk.app/static/images/host-noderings.svg" alt="Deploy on NodeRings" style="max-width: 150px;" /></a>
+<br />
 <a href="https://selfhost.dev/deploy/listmonk/?utm_source=listmonk&utm_medium=site&utm_campaign=oss_partnerships"><img loading="lazy" src="https://listmonk.app/static/images/host-selfhost.svg" alt="Deploy on Selfhost.dev" style="max-width: 150px;" /></a>
+
+<a href="https://appdonia.com/self-host/listmonk"><img loading="lazy" src="https://listmonk.app/static/images/host-appdonia.svg" alt="Deploy on Appdonia" style="max-width: 150px;" /></a>
 
 ## Tutorials
 * [Listmonk with Forward Email for Secure Newsletter Delivery](https://forwardemail.net/en/guides/newsletter-with-listmonk)

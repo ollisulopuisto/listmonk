@@ -1,8 +1,8 @@
 # Try to get the commit hash from 1) git 2) the VERSION file 3) fallback.
 LAST_COMMIT := $(or $(shell git rev-parse --short HEAD 2> /dev/null),$(shell head -n 1 VERSION 2> /dev/null | grep -E -m 1 "^[a-z0-9]+$$"),"")
 
-# Try to get the semver from 1) git 2) the VERSION file 3) fallback.
-VERSION := $(or $(LISTMONK_VERSION),$(shell git describe --tags --abbrev=0 2> /dev/null),$(shell sed -n 's/.*tag: \([v0-9a-zA-Z.-]*\).*/\1/p' VERSION 2> /dev/null),"v0.0.0")
+# Try to get the semver from 1) LISTMONK_VERSION 2) the VERSION file 3) git 4) fallback.
+VERSION := $(or $(LISTMONK_VERSION),$(shell head -n 1 VERSION 2> /dev/null),$(shell git describe --tags --abbrev=0 2> /dev/null),"v0.0.0")
 
 # CalVer: vYY.MM.DD.N where N is the total commit count.
 CALVER := v$(shell date +%y.%m.%d).$(shell git rev-list --count HEAD)
