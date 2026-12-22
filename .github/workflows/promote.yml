@@ -2,6 +2,11 @@ name: Promote to Production
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'CalVer version to promote (e.g. 26.12.10.2619)'
+        required: true
+        type: string
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -16,5 +21,6 @@ jobs:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
-          script: |
-            /opt/stacks/scripts/deploy.sh listmonk promote
+          # The key is limited to the deploy gateway: one verb per connection,
+          # no shell. See agent-service-gateway.sh in infra.
+          script: promote ${{ inputs.version }}

@@ -129,19 +129,6 @@ jobs:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
-          script: |
-            /opt/stacks/scripts/deploy.sh listmonk deploy ${{ needs.build-and-push.outputs.version }}
-
-  deploy-prod:
-    needs: build-and-push
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    steps:
-      - name: Execute remote deploy script (Production)
-        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          script: |
-            /opt/stacks/scripts/deploy.sh listmonk promote
+          # The key is limited to the deploy gateway: one verb per connection,
+          # no shell. See agent-service-gateway.sh in infra.
+          script: deploy ${{ needs.build-and-push.outputs.version }}
