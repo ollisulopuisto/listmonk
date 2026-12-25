@@ -221,6 +221,13 @@ func (c *Core) QuerySubscribers(searchStr, queryExp string, listIDs []int, subSt
 	defer tx.Rollback()
 
 	var out models.Subscribers
+	// codeql[go/sql-injection]
+	// `stmt` embeds a subscriber filter expression that has already passed sanitizeSQLExp
+	// (rejects multi-statement input, SQL comments and DDL/DML keywords) and runs here in
+	// a read-only transaction with a statement timeout; its tables are allowlisted by
+	// validateQueryTables. This is the intentional, permission-gated subscribers:sql_query
+	// feature (docs/docs/content/security-reports.md); CodeQL cannot model the combined
+	// defences.
 	if err := tx.Select(&out, stmt, pq.Array(listIDs), subStatus, searchStr, subscriberStatus, offset, limit); err != nil {
 		return nil, 0, echo.NewHTTPError(http.StatusInternalServerError,
 			c.i18n.Ts("globals.messages.errorFetching", "name", "{globals.terms.subscribers}", "error", pqErrMsg(err)))
