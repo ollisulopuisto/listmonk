@@ -3,7 +3,6 @@ package main
 import (
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -12,10 +11,14 @@ import (
 	"github.com/knadh/listmonk/internal/auth"
 	"github.com/knadh/listmonk/internal/tmptokens"
 	"github.com/knadh/listmonk/internal/utils"
+	"github.com/knadh/listmonk/models"
 	"github.com/labstack/echo/v5"
 )
 
-const passkeyTTL = 5 * time.Minute
+const (
+	passkeyTTL          = 5 * time.Minute
+	passkeyVerifyPrefix = "passkey-verify:"
+)
 
 type passkeyRegistration struct {
 	name    string
@@ -78,10 +81,18 @@ func (a *App) BeginPasskeyLogin(c *echo.Context) error {
 
 // BeginPasskeyRegistration issues a registration challenge for the current user.
 func (a *App) BeginPasskeyRegistration(c *echo.Context) error {
-	name, err := a.verifyPasskeyRequest(c)
-	if err != nil {
+	var req struct {
+		identityRequest
+		Name string `json:"name"`
+	}
+	if err := c.Bind(&req); err != nil {
 		return err
 	}
+	if err := a.verifyIdentity(c, req.identityRequest); err != nil {
+		return err
+	}
+
+	name := strings.TrimSpace(req.Name)
 	if !strHasLen(name, 1, stdInputMaxLen) {
 		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.Ts("globals.messages.invalidFields", "name", "{users.passkeyName}"))
 	}
@@ -101,45 +112,75 @@ func (a *App) BeginPasskeyRegistration(c *echo.Context) error {
 		return err
 	}
 
-	tmptokens.Set("passkey-register:"+strconv.Itoa(user.ID), passkeyTTL, passkeyRegistration{name, session})
+	tmptokens.Set("passkey-register:"+auth.GetSessionID(c), passkeyTTL, passkeyRegistration{name, session})
+	return c.JSON(http.StatusOK, okResp{opts.Response})
+}
+
+// BeginPasskeyVerify issues a challenge for the current user to reconfirm their identity.
+func (a *App) BeginPasskeyVerify(c *echo.Context) error {
+	user := auth.GetUser(c)
+	if !canManageTwofa(user) {
+		return echo.NewHTTPError(http.StatusForbidden, a.i18n.T("public.invalidFeature"))
+	}
+
+	if !a.throttle.SetWithTTL(passkeyVerifyPrefix+user.Username, maxLoginAttemptsTTL, maxLoginAttemptsPerTTL) {
+		return echo.NewHTTPError(http.StatusTooManyRequests, http.StatusText(http.StatusTooManyRequests))
+	}
+
+	opts, session, err := a.passkeys.BeginDiscoverableLogin()
+	if err != nil {
+		return err
+	}
+	tmptokens.Set(passkeyVerifyPrefix+auth.GetSessionID(c), passkeyTTL, session)
+
 	return c.JSON(http.StatusOK, okResp{opts.Response})
 }
 
 // CreatePasskey consumes the current user's registration challenge.
 func (a *App) CreatePasskey(c *echo.Context) error {
-	if !canManagePasskeys(c) {
+	user := auth.GetUser(c)
+	if !canManageTwofa(user) {
 		return echo.NewHTTPError(http.StatusForbidden, a.i18n.T("public.invalidFeature"))
 	}
 
-	user := auth.GetUser(c)
-	data, _ := tmptokens.Get("passkey-register:" + strconv.Itoa(user.ID))
+	data, _ := tmptokens.Get("passkey-register:" + auth.GetSessionID(c))
 	reg, ok := data.(passkeyRegistration)
 	if !ok {
+		a.audit(c, "credentials.verification_failed", models.JSON{"action": c.Path(), "method": auth.LoginPasskey})
 		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("users.invalidRequest"))
 	}
 
 	key, err := a.passkeys.FinishRegistration(auth.PasskeyUser{User: user}, *reg.session, c.Request())
 	if err != nil {
+		a.audit(c, "credentials.verification_failed", models.JSON{"action": c.Path(), "method": auth.LoginPasskey})
 		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("users.passkeyError"))
 	}
 
 	if err := a.core.CreatePasskey(user.ID, reg.name, key); err != nil {
 		return err
 	}
+	a.audit(c, "credentials.passkey_added", models.JSON{"name": reg.name})
 
-	return c.JSON(http.StatusOK, okResp{true})
+	return a.finishTwofaChange(c)
 }
 
 // DeletePasskey removes one passkey from the current user's profile.
 func (a *App) DeletePasskey(c *echo.Context) error {
-	if _, err := a.verifyPasskeyRequest(c); err != nil {
+	var req identityRequest
+	if err := c.Bind(&req); err != nil {
 		return err
 	}
-	if err := a.core.DeletePasskey(auth.GetUser(c).ID, getID(c)); err != nil {
+	if err := a.verifyIdentity(c, req); err != nil {
 		return err
 	}
+	user := auth.GetUser(c)
+	keepOne := a.isTwofaMandatory(user) && user.TwofaType != models.TwofaTypeTOTP
+	if err := a.core.DeletePasskey(user.ID, getID(c), keepOne); err != nil {
+		return err
+	}
+	a.audit(c, "credentials.passkey_removed", models.JSON{"id": getID(c)})
 
-	return c.JSON(http.StatusOK, okResp{true})
+	return a.finishTwofaChange(c)
 }
 
 // finishPasskeyLogin verifies the passkey assertion and logs the user in.
@@ -168,36 +209,10 @@ func (a *App) finishPasskeyLogin(c *echo.Context, credential string) error {
 
 	// The passkey was verified with a biometric or PIN (UserVerification is mandatory).
 	// Skip TOTP even if it's enabled as that satisfies the 2FA requirement.
-	if err := a.auth.SaveSession(user, "", c); err != nil {
+	if err := a.auth.SaveSession(user, auth.LoginPasskey, "", c); err != nil {
 		return err
 	}
+	a.auditUser(c, user, "auth.login", models.JSON{"method": auth.LoginPasskey})
 
 	return c.Redirect(http.StatusFound, utils.SanitizeURI(c.FormValue("next")))
-}
-
-// verifyPasskeyRequest checks the current password before adding or removing a key.
-func (a *App) verifyPasskeyRequest(c *echo.Context) (string, error) {
-	if !canManagePasskeys(c) {
-		return "", echo.NewHTTPError(http.StatusForbidden, a.i18n.T("public.invalidFeature"))
-	}
-
-	var req struct {
-		Name     string `json:"name"`
-		Password string `json:"password"`
-	}
-	if err := c.Bind(&req); err != nil {
-		return "", err
-	}
-
-	if _, err := a.verifyPassword(auth.GetUser(c).Username, req.Password); err != nil {
-		return "", err
-	}
-
-	return strings.TrimSpace(req.Name), nil
-}
-
-// canManagePasskeysOnly checks if the current user can manage passkeys.
-func canManagePasskeys(c *echo.Context) bool {
-	user := auth.GetUser(c)
-	return user.Type == auth.UserTypeUser && user.PasswordLogin
 }

@@ -254,6 +254,7 @@ func (a *App) UploadMedia(c *echo.Context) error {
 		return err
 	}
 
+	a.audit(c, "media.uploaded", models.JSON{"id": m.ID})
 	return c.JSON(http.StatusOK, okResp{m})
 }
 
@@ -320,6 +321,7 @@ func (a *App) UpdateMedia(c *echo.Context) error {
 		return err
 	}
 
+	a.audit(c, "media.updated", models.JSON{"id": out.ID})
 	return c.JSON(http.StatusOK, okResp{out})
 }
 
@@ -337,6 +339,7 @@ func (a *App) DeleteMedia(c *echo.Context) error {
 	a.media.Delete(fname)
 	a.media.Delete(thumbPrefix + fname)
 
+	a.audit(c, "media.deleted", models.JSON{"id": id})
 	return c.JSON(http.StatusOK, okResp{true})
 }
 

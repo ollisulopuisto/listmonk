@@ -169,10 +169,13 @@ func (a *App) DeleteBounces(c *echo.Context) error {
 	}
 
 	// Delete bounces from the DB.
-	if err := a.core.DeleteBounces(ids, all, campID, c.QueryParam("source"), c.QueryParam("type"), allLists, listIDs); err != nil {
+	n, err := a.core.DeleteBounces(ids, all, campID, c.QueryParam("source"), c.QueryParam("type"), allLists, listIDs)
+	if err != nil {
 		return err
 	}
 
+	a.audit(c, "bounce.deleted", models.JSON{"all": all, "count": n, "requested_count": len(ids),
+		"campaign_id": campID, "source": c.QueryParam("source"), "type": c.QueryParam("type")})
 	return c.JSON(http.StatusOK, okResp{true})
 }
 
@@ -185,10 +188,12 @@ func (a *App) DeleteBounce(c *echo.Context) error {
 
 	// Delete bounces from the DB.
 	id := getID(c)
-	if err := a.core.DeleteBounces([]int{id}, false, 0, "", "", allLists, listIDs); err != nil {
+	n, err := a.core.DeleteBounces([]int{id}, false, 0, "", "", allLists, listIDs)
+	if err != nil {
 		return err
 	}
 
+	a.audit(c, "bounce.deleted", models.JSON{"id": id, "count": n})
 	return c.JSON(http.StatusOK, okResp{true})
 }
 
@@ -209,10 +214,13 @@ func (a *App) BlocklistBouncedSubscribers(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("globals.messages.invalidID"))
 	}
 
-	if err := a.core.BlocklistBouncedSubscribers(ids, campID, c.QueryParam("source"), c.QueryParam("type"), allLists, listIDs); err != nil {
+	n, err := a.core.BlocklistBouncedSubscribers(ids, campID, c.QueryParam("source"), c.QueryParam("type"), allLists, listIDs)
+	if err != nil {
 		return err
 	}
 
+	a.audit(c, "subscribers.blocklisted", models.JSON{"by_bounce": true, "count": n, "requested_count": len(ids),
+		"campaign_id": campID, "source": c.QueryParam("source"), "type": c.QueryParam("type")})
 	return c.JSON(http.StatusOK, okResp{true})
 }
 

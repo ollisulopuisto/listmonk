@@ -274,6 +274,7 @@ INSERT INTO settings (key, value) VALUES
     ('security.trusted_urls', '[]'),
     ('security.enable_passkey_login', 'false'),
     ('security.enable_password_login', 'true'),
+    ('security.mandatory_twofa', '{"enabled": false, "user_roles": []}'),
     ('security.session_duration', '"7d"'),
     ('security.signed_links', '{"enabled": true, "ttl": "120d"}'),
     ('upload.provider', '"filesystem"'),
@@ -364,6 +365,22 @@ CREATE TABLE user_passkeys (
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE UNIQUE INDEX idx_user_passkeys_credential ON user_passkeys ((credential->>'id'));
+CREATE INDEX idx_user_passkeys_user_id ON user_passkeys (user_id);
+
+-- user audit log
+DROP TABLE IF EXISTS user_log CASCADE;
+CREATE TABLE user_log (
+    id          BIGSERIAL PRIMARY KEY,
+    user_id     INTEGER NULL,
+    username    TEXT NOT NULL DEFAULT '',
+    event       TEXT NOT NULL,
+    ip          TEXT NOT NULL DEFAULT '',
+    user_agent  TEXT NOT NULL DEFAULT '',
+    meta        JSONB NOT NULL DEFAULT '{}',
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX idx_user_log_user_id ON user_log (user_id);
+CREATE INDEX idx_user_log_event ON user_log (event);
 
 -- user sessions
 DROP TABLE IF EXISTS sessions CASCADE;
