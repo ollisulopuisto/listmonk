@@ -325,7 +325,7 @@ SELECT campaign_views.campaign_id,
     ORDER BY campaign_views.id ASC LIMIT $2 OFFSET $3;
 
 -- name: export-campaign-link-clicks
-SELECT link_clicks.campaign_id,
+SELECT COALESCE(link_clicks.campaign_id, 0) AS campaign_id,
        COALESCE(campaigns.uuid::TEXT, '') AS campaign_uuid,
        COALESCE(campaigns.name, '') AS campaign_name,
        COALESCE(link_clicks.subscriber_id, 0) AS subscriber_id,
@@ -396,7 +396,20 @@ subs AS (
         ORDER BY s.id LIMIT $6
     ) subIDs JOIN subscribers s ON (s.id = subIDs.id) ORDER BY s.id
 )
-SELECT * FROM subs;
+-- Attach subscriber's list subscriptions.
+SELECT subs.*, COALESCE(subLists.lists, '[]') AS lists FROM subs
+LEFT JOIN LATERAL (
+    SELECT JSON_AGG(JSON_BUILD_OBJECT(
+        'id', l.id, 'name', l.name, 'type', l.type, 'optin', l.optin,
+        'subscription_status', sl.status,
+        'subscription_created_at', sl.created_at,
+        'subscription_updated_at', sl.updated_at
+    ) ORDER BY sl.created_at, sl.list_id) AS lists
+    FROM subscriber_lists sl
+    JOIN lists l ON (l.id = sl.list_id)
+    WHERE sl.subscriber_id = subs.id
+) subLists ON TRUE
+ORDER BY subs.id;
 
 -- name: delete-campaign-views
 DELETE FROM campaign_views WHERE created_at < $1;

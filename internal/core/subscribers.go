@@ -194,7 +194,7 @@ func (c *Core) QuerySubscribers(searchStr, queryExp string, listIDs []int, subSt
 	stmt = strings.ReplaceAll(stmt, "%order%", cleanOrderBy+" "+cleanOrder)
 
 	// Validate the tables used in the query.
-	if err := validateQueryTables(context.Background(), c.db, stmt, allowedSubQueryTables, pq.Array(listIDs), subStatus, searchStr, offset, limit, subscriberStatus); err != nil {
+	if err := validateQueryTables(context.Background(), c.db, stmt, allowedSubQueryTables, pq.Array(listIDs), subStatus, searchStr, subscriberStatus, offset, limit); err != nil {
 		c.log.Printf("error validating query tables: %v", err)
 		return nil, 0, echo.NewHTTPError(http.StatusBadRequest,
 			c.i18n.Ts("subscribers.errorPreparingQuery", "error", err.Error()))
@@ -221,14 +221,7 @@ func (c *Core) QuerySubscribers(searchStr, queryExp string, listIDs []int, subSt
 	defer tx.Rollback()
 
 	var out models.Subscribers
-	// codeql[go/sql-injection]
-	// `stmt` embeds a subscriber filter expression that has already passed sanitizeSQLExp
-	// (rejects multi-statement input, SQL comments and DDL/DML keywords) and runs here in
-	// a read-only transaction with a statement timeout; its tables are allowlisted by
-	// validateQueryTables. This is the intentional, permission-gated subscribers:sql_query
-	// feature (docs/docs/content/security-reports.md); CodeQL cannot model the combined
-	// defences.
-	if err := tx.Select(&out, stmt, pq.Array(listIDs), subStatus, searchStr, offset, limit, subscriberStatus); err != nil {
+	if err := tx.Select(&out, stmt, pq.Array(listIDs), subStatus, searchStr, subscriberStatus, offset, limit); err != nil {
 		return nil, 0, echo.NewHTTPError(http.StatusInternalServerError,
 			c.i18n.Ts("globals.messages.errorFetching", "name", "{globals.terms.subscribers}", "error", pqErrMsg(err)))
 	}
@@ -368,19 +361,30 @@ func (c *Core) ExportSubscribers(ctx context.Context, searchStr, query string, s
 	// This is the same permission-gated SQL-expression feature described above.
 	// codeql[go/sql-injection]
 	stmt := strings.ReplaceAll(c.q.QuerySubscribersForExport, "%query%", cond)
+	args := []any{pq.Array(listIDs), 0, pq.Array(subIDs), subStatus, searchStr, batchSize, subscriberStatus}
 
-	// Validate the tables used in the query.
-	if err := validateQueryTables(ctx, c.db, stmt, allowedSubQueryTables,
-		pq.Array(listIDs), 0, pq.Array(subIDs), subStatus, searchStr, batchSize, subscriberStatus); err != nil {
-		c.log.Printf("error validating query tables: %v", err)
-		return nil, echo.NewHTTPError(http.StatusBadRequest,
-			c.i18n.Ts("subscribers.errorPreparingQuery", "error", err.Error()))
+	// Validate the first batch before starting the CSV response.
+	validate := func() error {
+		if err := validateQueryTables(ctx, c.db, stmt, allowedSubQueryTables, args...); err != nil {
+			c.log.Printf("error validating query tables: %v", err)
+			return echo.NewHTTPError(http.StatusBadRequest,
+				c.i18n.Ts("subscribers.errorPreparingQuery", "error", err.Error()))
+		}
+		return nil
+	}
+	if err := validate(); err != nil {
+		return nil, err
 	}
 
 	// Each batch runs in its own bounded read-only transaction.
-	id := 0
 	return func() ([]models.SubscriberExport, error) {
-		var out []models.SubscriberExport
+		// A custom query's plan can change with the cursor ($2).
+		if query != "" && args[1] != 0 {
+			if err := validate(); err != nil {
+				return nil, err
+			}
+		}
+
 		tx, err := c.beginSubQueryTx(true)
 		if err != nil {
 			c.log.Printf("error preparing subscriber export query: %v", err)
@@ -388,6 +392,8 @@ func (c *Core) ExportSubscribers(ctx context.Context, searchStr, query string, s
 				c.i18n.Ts("subscribers.errorPreparingQuery", "error", pqErrMsg(err)))
 		}
 		defer tx.Rollback()
+
+		var out []models.SubscriberExport
 		// codeql[go/sql-injection]
 		// `stmt` embeds a subscriber filter expression that has already passed sanitizeSQLExp
 		// (rejects multi-statement input, SQL comments and DDL/DML keywords) and runs here in
@@ -395,7 +401,7 @@ func (c *Core) ExportSubscribers(ctx context.Context, searchStr, query string, s
 		// validateQueryTables. This is the intentional, permission-gated subscribers:sql_query
 		// feature (docs/docs/content/security-reports.md); CodeQL cannot model the combined
 		// defences.
-		if err := tx.SelectContext(ctx, &out, stmt, pq.Array(listIDs), id, pq.Array(subIDs), subStatus, searchStr, batchSize, subscriberStatus); err != nil {
+		if err := tx.SelectContext(ctx, &out, stmt, args...); err != nil {
 			c.log.Printf("error exporting subscribers by query: %v", err)
 			return nil, echo.NewHTTPError(http.StatusInternalServerError,
 				c.i18n.Ts("globals.messages.errorFetching", "name", "{globals.terms.subscribers}", "error", pqErrMsg(err)))
@@ -404,7 +410,7 @@ func (c *Core) ExportSubscribers(ctx context.Context, searchStr, query string, s
 			return nil, nil
 		}
 
-		id = out[len(out)-1].ID
+		args[1] = out[len(out)-1].ID
 		return out, nil
 	}, nil
 }

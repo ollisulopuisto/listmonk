@@ -14,11 +14,15 @@ Supported variables:
 | ------------------------------ | -------------- |
 | `LISTMONK_app__address`        | "0.0.0.0:9000" |
 | `LISTMONK_db__host`            | db             |
-| `LISTMONK_db__port`            | 9432           |
+| `LISTMONK_db__port`            | 5432           |
 | `LISTMONK_db__user`            | listmonk       |
 | `LISTMONK_db__password`        | listmonk       |
 | `LISTMONK_db__database`        | listmonk       |
 | `LISTMONK_db__ssl_mode`        | disable        |
+| `LISTMONK_db__max_open`        | 25             |
+| `LISTMONK_db__max_idle`        | 25             |
+| `LISTMONK_db__max_lifetime`    | 300s           |
+| `LISTMONK_db__params`          | "application_name=listmonk" |
 
 
 ### Customizing system templates
@@ -169,7 +173,7 @@ Docker logs to `/dev/stdout` and `/dev/stderr`. The logs are collected by the do
 
 listmonk logs to `stdout`, which is usually not saved to any file. To save listmonk logs to a file use `./listmonk > listmonk.log`.
 
-Settings -> Logs in admin shows the last 1000 lines of the standard log output but gets erased when listmonk is restarted.
+Settings -> Logs in admin shows the last 5000 lines of the standard log output but gets erased when listmonk is restarted.
 
 For the [service file](https://github.com/knadh/listmonk/blob/master/listmonk%40.service), you can use `ExecStart=/bin/bash -ce "exec /usr/bin/listmonk --config /etc/listmonk/config.toml --static-dir /etc/listmonk/static >>/etc/listmonk/listmonk.log 2>&1"` to create a log file that persists after restarts. [More info](https://github.com/knadh/listmonk/issues/1462#issuecomment-1868501606).
 

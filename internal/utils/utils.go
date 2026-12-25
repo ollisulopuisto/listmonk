@@ -96,7 +96,7 @@ func SanitizeURI(u string) string {
 		return "/"
 	}
 
-	return path.Clean(p.Path)
+	return path.Clean(p.EscapedPath())
 }
 
 // GetTplSubject extracts any custom i18n subject rendered in the given rendered

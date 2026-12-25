@@ -142,6 +142,7 @@ func (a *App) ViewCampaign(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	camp.Lists = maskRestrictedLists(auth.GetUser(c), camp.Lists)
 
 	// Enrich the attached media with their public URL + thumbnail so the frontend
 	// can render an image gallery. The stored media JSON only carries id + filename.
@@ -280,6 +281,7 @@ func (a *App) getViewCampaigns(c *echo.Context, listIDs ...int) ([]models.Campai
 	for i := range res {
 		res[i].Body = ""
 		res[i].BodySource.Valid = false
+		res[i].Lists = maskRestrictedLists(user, res[i].Lists)
 	}
 
 	return res, models.NewPageProps(q, total, pg.Page, pg.PerPage), nil
@@ -321,11 +323,12 @@ func (a *App) GetCampaigns(c *echo.Context) error {
 	}
 
 	// Remove the body from the response if requested.
-	if noBody {
-		for i := range res {
+	for i := range res {
+		if noBody {
 			res[i].Body = ""
 			res[i].BodySource.Valid = false
 		}
+		res[i].Lists = maskRestrictedLists(user, res[i].Lists)
 	}
 
 	// Paginate the response.
@@ -362,6 +365,8 @@ func (a *App) GetCampaign(c *echo.Context) error {
 		return err
 	}
 
+	out.Lists = maskRestrictedLists(auth.GetUser(c), out.Lists)
+
 	// Blank out the body if requested.
 	noBody, _ := strconv.ParseBool(c.QueryParam("no_body"))
 	if noBody {
@@ -395,6 +400,10 @@ func (a *App) PreviewCampaign(c *echo.Context) error {
 	camp, err := a.core.GetCampaignForPreview(id, tplID)
 	if err != nil {
 		return err
+	}
+
+	if !canUseTemplate(auth.GetUser(c), tplID, camp.TemplateID.Int) {
+		return auth.ErrPermDenied
 	}
 
 	// There's a body in the request to preview instead of the body in the DB.
@@ -456,6 +465,10 @@ func (a *App) PreviewCampaignArchive(c *echo.Context) error {
 		return err
 	}
 
+	if !canUseTemplate(auth.GetUser(c), tplID, camp.ArchiveTemplateID.Int) {
+		return auth.ErrPermDenied
+	}
+
 	camp.ArchiveMeta = json.RawMessage([]byte(c.FormValue("archive_meta")))
 
 	// "Compile" the campaign template with appropriate data.
@@ -504,6 +517,9 @@ func (a *App) CreateCampaign(c *echo.Context) error {
 	// Filter lists against the current user's permitted lists.
 	user := auth.GetUser(c)
 	o.ListIDs = user.FilterListsByPerm(auth.PermTypeManage, o.ListIDs)
+	if !canUseTemplate(user, o.TemplateID.Int, 0) || !canUseTemplate(user, o.ArchiveTemplateID.Int, 0) {
+		return auth.ErrPermDenied
+	}
 
 	// If the campaign's 'opt-in', prepare a default message.
 	switch o.Type {
@@ -579,6 +595,10 @@ func (a *App) UpdateCampaign(c *echo.Context) error {
 	// Filter lists against the current user's permitted lists.
 	user := auth.GetUser(c)
 	o.ListIDs = user.FilterListsByPerm(auth.PermTypeManage, o.ListIDs)
+	if !canUseTemplate(user, o.TemplateID.Int, cm.TemplateID.Int) ||
+		!canUseTemplate(user, o.ArchiveTemplateID.Int, cm.ArchiveTemplateID.Int) {
+		return auth.ErrPermDenied
+	}
 
 	if c, err := a.validateCampaignFields(o); err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
@@ -642,6 +662,17 @@ func (a *App) UpdateCampaignArchive(c *echo.Context) error {
 	}{}
 	if err := c.Bind(&req); err != nil {
 		return err
+	}
+
+	if req.TemplateID > 0 && !can(auth.GetUser(c), auth.PermTemplatesGet) {
+		camp, err := a.core.GetCampaignForPreview(id, 0)
+		if err != nil {
+			return err
+		}
+
+		if req.TemplateID != camp.ArchiveTemplateID.Int {
+			return auth.ErrPermDenied
+		}
 	}
 
 	if req.ArchiveSlug != "" {
@@ -815,6 +846,7 @@ func (a *App) TestCampaign(c *echo.Context) error {
 	validSubs := subs[:0]
 	for _, s := range subs {
 		if err := a.hasSubPerm(user, auth.PermTypeGet|auth.PermTypeManage, []int{s.ID}, false); err == nil {
+			s.Lists = maskRestrictedLists(user, s.Lists)
 			validSubs = append(validSubs, s)
 		}
 	}
@@ -826,10 +858,13 @@ func (a *App) TestCampaign(c *echo.Context) error {
 	}
 
 	// Get the campaign from the DB for previewing.
-	tplID, _ := strconv.Atoi(c.FormValue("template_id"))
-	camp, err := a.core.GetCampaignForPreview(id, tplID)
+	camp, err := a.core.GetCampaignForPreview(id, req.TemplateID.Int)
 	if err != nil {
 		return err
+	}
+
+	if !canUseTemplate(user, req.TemplateID.Int, camp.TemplateID.Int) {
+		return auth.ErrPermDenied
 	}
 
 	// Override certain values from the DB with incoming values.
@@ -1067,4 +1102,9 @@ func canEditCampaign(status string) bool {
 	return status == models.CampaignStatusDraft ||
 		status == models.CampaignStatusPaused ||
 		status == models.CampaignStatusScheduled
+}
+
+// canUseTemplate checks if the user can use the given template.
+func canUseTemplate(user auth.User, id, currentID int) bool {
+	return id == 0 || id == currentID || user.HasPerm(auth.PermTemplatesGet)
 }

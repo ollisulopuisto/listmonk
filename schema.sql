@@ -272,6 +272,8 @@ INSERT INTO settings (key, value) VALUES
     ('security.captcha', '{"altcha": {"enabled": false, "complexity": 300000}, "hcaptcha": {"enabled": false, "key": "", "secret": ""}}'),
     ('security.oidc', '{"enabled": false, "provider_url": "", "redirect_url": "", "provider_name": "", "client_id": "", "client_secret": "", "auto_create_users": false, "auto_sync_roles": false, "logout": false, "verify_email": true, "default_user_role_id": null, "default_list_role_id": null, "roles": []}'),
     ('security.trusted_urls', '[]'),
+    ('security.enable_passkey_login', 'false'),
+    ('security.enable_password_login', 'true'),
     ('security.session_duration', '"7d"'),
     ('security.signed_links', '{"enabled": true, "ttl": "120d"}'),
     ('upload.provider', '"filesystem"'),
@@ -351,6 +353,17 @@ CREATE TABLE users (
     created_at       TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at       TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
+
+-- user passkeys
+DROP TABLE IF EXISTS user_passkeys;
+CREATE TABLE user_passkeys (
+    id          SERIAL PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name        TEXT NOT NULL,
+    credential  JSONB NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX idx_user_passkeys_credential ON user_passkeys ((credential->>'id'));
 
 -- user sessions
 DROP TABLE IF EXISTS sessions CASCADE;
