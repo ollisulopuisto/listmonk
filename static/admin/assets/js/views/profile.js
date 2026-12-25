@@ -12,16 +12,56 @@ function profileView() {
   return {
     form: {
       name: user.name || '',
+      currentPassword: '',
       password: '',
       password2: '',
     },
 
     newEmail: '',
+    emailPassword: '',
     emailSent: false,
 
     async changeEmail() {
-      await api('profile.email', '/profile/email', 'POST', { email: this.newEmail });
+      await api('profile.email', '/profile/email', 'POST', { email: this.newEmail, password: this.emailPassword });
+      this.emailPassword = '';
       this.emailSent = true;
+    },
+
+    passkeySupported: !!window.PublicKeyCredential?.parseCreationOptionsFromJSON,
+    passkeyID: 0,
+    passkeyName: '',
+    passkeyPassword: '',
+    passkeyBusy: false,
+
+    openPasskey(id = 0, name = '') {
+      this.passkeyID = id;
+      this.passkeyName = name;
+      this.$nextTick(() => this.$refs.passkeyDialog.showModal());
+    },
+
+    async savePasskey() {
+      this.passkeyBusy = true;
+      const password = this.passkeyPassword;
+      this.passkeyPassword = '';
+
+      try {
+        if (this.passkeyID) {
+          await api('profile.passkey', `/profile/passkeys/${this.passkeyID}`, 'DELETE', { password });
+        } else {
+          const data = await api('profile.passkey', '/profile/passkeys/begin', 'POST', { name: this.passkeyName, password });
+          const publicKey = PublicKeyCredential.parseCreationOptionsFromJSON(data);
+          const key = await navigator.credentials.create({ publicKey });
+          await api('profile.passkey', '/profile/passkeys', 'POST', key);
+        }
+        u.reload({ message: i18n.ts(this.passkeyID ? 'globals.messages.deleted' : 'globals.messages.created', { name: this.passkeyName }) });
+      } catch (e) {
+        // api() already displays server errors.
+        if ((e instanceof DOMException || e instanceof TypeError) && e.name !== 'NotAllowedError') {
+          u.toast(i18n.t(e.name === 'InvalidStateError' ? 'users.passkeyExists' : 'users.passkeyError'), 'danger');
+        }
+      } finally {
+        this.passkeyBusy = false;
+      }
     },
 
     // TOTP enable flow.
@@ -29,26 +69,34 @@ function profileView() {
     totpQR: null,
     totpSecret: null,
     totpCode: '',
+    totpPassword: '',
 
     // TOTP disable flow.
     showDisableTotp: false,
     disablePassword: '',
 
     async onSubmit() {
-      const payload = { name: this.form.name };
+      const data = await api('profile.save', '/profile', 'PUT', { name: this.form.name });
+      u.toast(i18n.ts('globals.messages.updated', { name: data.username }));
+    },
 
-      if (this.form.password) {
-        if (this.form.password !== this.form.password2) {
-          u.toast(i18n.t('users.passwordMismatch'), 'danger');
-          return;
-        }
-        payload.password = this.form.password;
-        payload.password2 = this.form.password2;
+    async onChangePassword(e) {
+      if (this.form.password !== this.form.password2) {
+        u.toast(i18n.t('users.passwordMismatch'), 'danger');
+        return;
       }
 
-      const data = await api('profile.save', '/profile', 'PUT', payload);
+      const data = await api('profile.password', '/profile', 'PUT', {
+        name: this.form.name,
+        current_password: this.form.currentPassword,
+        password: this.form.password,
+      });
+      this.form.currentPassword = '';
       this.form.password = '';
       this.form.password2 = '';
+
+      // Reset the form to clear the browser's :user-invalid state on the emptied required fields.
+      e.target.reset();
       u.toast(i18n.ts('globals.messages.updated', { name: data.username }));
     },
 
@@ -75,6 +123,7 @@ function profileView() {
       await api('profile.totp', `/users/${user.id}/twofa`, 'PUT', {
         secret: this.totpSecret,
         code: this.totpCode,
+        password: this.totpPassword,
       });
       u.reload({ message: i18n.t('users.twoFAEnabled') });
     },
@@ -84,6 +133,7 @@ function profileView() {
       this.totpQR = null;
       this.totpSecret = null;
       this.totpCode = '';
+      this.totpPassword = '';
     },
 
     async confirmDisableTotp() {

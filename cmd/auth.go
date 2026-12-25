@@ -43,6 +43,7 @@ type loginTpl struct {
 	NextURI          string
 	Nonce            string
 	PasswordEnabled  bool
+	PasskeyEnabled   bool
 	OIDCProvider     string
 	OIDCProviderLogo string
 	Error            string
@@ -89,10 +90,27 @@ var (
 
 // LoginPage renders the login page and handles the login form.
 func (a *App) LoginPage(c *echo.Context) error {
-	// Has the user been setup?
+	// Has the user been setup? Ideally EnablePasswordLogin scenario will never happen during
+	// a regular first time setup, but the legacy TOML admin creds logic could lead here.
 	a.Lock()
-	needsUserSetup := a.needsUserSetup
+	needsUserSetup := a.needsUserSetup && a.cfg.Security.EnablePasswordLogin
 	a.Unlock()
+
+	// If another instance on the same DB has already completed the setup,
+	// don't create a new user, verify against the DB before proceeding.
+	if needsUserSetup {
+		users, err := a.core.GetUsers(auth.UserTypeUser, "", 0, 0, "", "")
+		if err != nil {
+			return err
+		}
+
+		if len(users) > 0 {
+			a.Lock()
+			a.needsUserSetup = false
+			a.Unlock()
+			needsUserSetup = false
+		}
+	}
 
 	if needsUserSetup {
 		return a.LoginSetupPage(c)
@@ -101,7 +119,13 @@ func (a *App) LoginPage(c *echo.Context) error {
 	// Process POST login request.
 	var loginErr error
 	if c.Request().Method == http.MethodPost {
-		loginErr = a.doLogin(c)
+		if credential := c.Request().PostFormValue("credential"); a.passkeys != nil && credential != "" {
+			loginErr = a.finishPasskeyLogin(c, credential)
+		} else if a.cfg.Security.EnablePasswordLogin {
+			loginErr = a.doLogin(c)
+		} else {
+			return a.passwordLoginDisabled(c)
+		}
 		if loginErr == nil {
 			return nil
 		}
@@ -135,6 +159,10 @@ func (a *App) LoginSetupPage(c *echo.Context) error {
 
 // TwofaPage renders the 2FA verification page and handles the 2FA form submission.
 func (a *App) TwofaPage(c *echo.Context) error {
+	if !a.cfg.Security.EnablePasswordLogin {
+		return a.passwordLoginDisabled(c)
+	}
+
 	var token, next string
 
 	if c.Request().Method == http.MethodPost {
@@ -202,9 +230,8 @@ func (a *App) Logout(c *echo.Context) error {
 
 // OIDCLogin initializes an OIDC request and redirects to the OIDC provider for login.
 func (a *App) OIDCLogin(c *echo.Context) error {
-	// Verify that the request came from the login page (CSRF).
-	nonce, err := c.Cookie("nonce")
-	if err != nil || nonce.Value == "" || nonce.Value != c.FormValue("nonce") {
+	nonce := loginNonce(c)
+	if nonce == "" {
 		return echo.NewHTTPError(http.StatusUnauthorized, a.i18n.T("users.invalidRequest"))
 	}
 
@@ -215,7 +242,7 @@ func (a *App) OIDCLogin(c *echo.Context) error {
 	}
 
 	// Preparethe OIDC payload to send to the provider.
-	state := oidcState{Nonce: nonce.Value, Next: next}
+	state := oidcState{Nonce: nonce, Next: next}
 
 	b, err := json.Marshal(state)
 	if err != nil {
@@ -223,7 +250,7 @@ func (a *App) OIDCLogin(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusInternalServerError, a.i18n.T("globals.messages.internalError"))
 	}
 
-	authURL, codeVerifier := a.auth.GetOIDCAuthURL(base64.URLEncoding.EncodeToString(b), nonce.Value)
+	authURL, codeVerifier := a.auth.GetOIDCAuthURL(base64.URLEncoding.EncodeToString(b), nonce)
 
 	if authURL == "" {
 		return echo.NewHTTPError(http.StatusInternalServerError, a.i18n.T("globals.messages.internalError"))
@@ -318,7 +345,7 @@ func (a *App) OIDCFinish(c *echo.Context) error {
 		}
 	}
 
-	// Disallow disabld users from logging in via OIDC.
+	// Disallow disabled users from logging in via OIDC.
 	if user.Status != auth.UserStatusEnabled {
 		return a.renderLoginPage(c, echo.NewHTTPError(http.StatusForbidden, a.i18n.T("users.invalidLogin")))
 	}
@@ -355,6 +382,10 @@ func (a *App) OIDCFinish(c *echo.Context) error {
 
 // ForgotPage renders the forgot password page and handles the forgot password form.
 func (a *App) ForgotPage(c *echo.Context) error {
+	if !a.cfg.Security.EnablePasswordLogin {
+		return a.passwordLoginDisabled(c)
+	}
+
 	// Process the forgot password request.
 	if c.Request().Method == http.MethodPost {
 		return a.doForgotPassword(c)
@@ -367,6 +398,10 @@ func (a *App) ForgotPage(c *echo.Context) error {
 
 // ResetPage renders the reset password page and handles the reset password form.
 func (a *App) ResetPage(c *echo.Context) error {
+	if !a.cfg.Security.EnablePasswordLogin {
+		return a.passwordLoginDisabled(c)
+	}
+
 	var (
 		token = strings.TrimSpace(c.QueryParam("token"))
 		email = strings.ToLower(strings.TrimSpace(c.QueryParam("email")))
@@ -433,13 +468,14 @@ func (a *App) renderLoginPage(c *echo.Context, loginErr error) error {
 
 	out := loginTpl{
 		Title:            a.i18n.T("globals.buttons.login"),
-		PasswordEnabled:  true,
+		PasswordEnabled:  a.cfg.Security.EnablePasswordLogin,
+		PasskeyEnabled:   a.passkeys != nil,
 		OIDCProvider:     oidcProviderName,
 		OIDCProviderLogo: oidcLogo,
 		NextURI:          next,
 	}
 
-	// If there was an error in the previous state (POST reqest), set it to render in the template.
+	// If there was an error in the previous state (POST request), set it to render in the template.
 	if loginErr != nil {
 		if e, ok := loginErr.(*echo.HTTPError); ok {
 			out.Error = e.Message
@@ -448,16 +484,17 @@ func (a *App) renderLoginPage(c *echo.Context, loginErr error) error {
 		}
 	}
 
-	// Generate and set a nonce for preventing CSRF requests that will be valided in the subsequent requests.
+	// Generate and set a nonce for preventing CSRF requests that will be validated in the subsequent requests.
 	nonce, err := utils.GenerateRandomString(16)
 	if err != nil {
-		a.log.Printf("error generating OIDC nonce: %v", err)
+		a.log.Printf("error generating login nonce: %v", err)
 		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("globals.messages.internalError"))
 	}
 	c.SetCookie(&http.Cookie{
 		Name:     "nonce",
 		Value:    nonce,
 		HttpOnly: true,
+		Secure:   strings.HasPrefix(a.urlCfg.RootURL, "https://"),
 		Path:     "/",
 		SameSite: http.SameSiteLaxMode,
 	})
@@ -475,12 +512,11 @@ func (a *App) renderLoginSetupPage(c *echo.Context, loginErr error) error {
 	}
 
 	out := loginTpl{
-		Title:           a.i18n.T("globals.buttons.login"),
-		PasswordEnabled: true,
-		NextURI:         next,
+		Title:   a.i18n.T("globals.buttons.login"),
+		NextURI: next,
 	}
 
-	// If there was an error in the previous state (POST reqest), set it to render in the template.
+	// If there was an error in the previous state (POST request), set it to render in the template.
 	if loginErr != nil {
 		if e, ok := loginErr.(*echo.HTTPError); ok {
 			out.Error = e.Message
@@ -551,18 +587,21 @@ func (a *App) doLogin(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.Ts("globals.messages.invalidFields", "name", "password"))
 	}
 
-	// Limit login attempts per username within the configured window.
-	if !a.throttle.SetWithTTL("login:"+username, maxLoginAttemptsTTL, maxLoginAttemptsPerTTL) {
-		return echo.NewHTTPError(http.StatusTooManyRequests, http.StatusText(http.StatusTooManyRequests))
-	}
-
-	// Log the user in by fetching and verifying credentials from the DB.
-	user, err := a.core.LoginUser(username, password)
+	user, err := a.verifyPassword(username, password)
 	if err != nil {
 		return err
 	}
 
 	return a.finishPasswordLogin(c, user, c.FormValue("next"))
+}
+
+// verifyPassword shares the login attempt limit with password checks on the profile.
+func (a *App) verifyPassword(username, password string) (auth.User, error) {
+	if !a.throttle.SetWithTTL("login:"+username, maxLoginAttemptsTTL, maxLoginAttemptsPerTTL) {
+		return auth.User{}, echo.NewHTTPError(http.StatusTooManyRequests, http.StatusText(http.StatusTooManyRequests))
+	}
+
+	return a.core.LoginUser(username, password)
 }
 
 // finishPasswordLogin handles the last step after a password has been auth'd.
@@ -781,7 +820,8 @@ func (a *App) doResetPassword(c *echo.Context, token, email string) error {
 		return echo.NewHTTPError(http.StatusInternalServerError, a.i18n.T("globals.messages.internalError"))
 	}
 
-	// Invalidate all existing sessions for the user after password reset.
+	// Invalidate pending links and all existing sessions after password reset.
+	deleteRecoveryTokens(user.ID, email)
 	if err := a.core.DeleteUserSessions(user.ID, ""); err != nil {
 		a.log.Printf("error destroying sessions after password reset for user_id=%d: %v", user.ID, err)
 	}
@@ -891,6 +931,10 @@ func (a *App) GenerateTOTPQR(c *echo.Context) error {
 	}})
 }
 
+func (a *App) passwordLoginDisabled(c *echo.Context) error {
+	return c.Render(http.StatusForbidden, tplMessage, makeMsgTpl(a.i18n.T("globals.buttons.login"), "", a.i18n.T("users.passwordLoginDisabled")))
+}
+
 // resolveOIDCRoles applies the first matching mapping, retaining defaults for omitted roles.
 func resolveOIDCRoles(claims map[string]json.RawMessage, roles []models.OIDCRoleMapping, userRoleID, listRoleID int) (int, int) {
 	for _, m := range roles {
@@ -973,4 +1017,14 @@ func validateOIDCSettings(set models.Settings, userRoles []auth.Role, listRoles 
 		return fmt.Errorf("OIDC default list role ID %d does not exist", o.DefaultListRoleID.Int)
 	}
 	return validateOIDCRoles(o.Roles, userRoles, listRoles)
+}
+
+// loginNonce verifies that the request really came from the login form.
+func loginNonce(c *echo.Context) string {
+	nonce, err := c.Cookie("nonce")
+	if err != nil || nonce.Value == "" || nonce.Value != c.Request().PostFormValue("nonce") {
+		return ""
+	}
+
+	return nonce.Value
 }

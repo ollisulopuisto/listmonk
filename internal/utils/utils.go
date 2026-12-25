@@ -81,7 +81,7 @@ func SanitizeURI(u string) string {
 	// Fast path: relative paths without schemes, protocol-relative prefixes (//),
 	// directory traversals (..), escapes (\), URL encoding (%), or control characters
 	// (tabs/newlines etc. that browsers strip, which could reassemble an external URL).
-	if strings.HasPrefix(u, "/") && !strings.HasPrefix(u, "//") &&
+	if u[0] == '/' && (len(u) == 1 || (u[1] != '/' && u[1] != '\\')) &&
 		!strings.Contains(u, "..") && !strings.Contains(u, `\`) && !strings.Contains(u, "%") &&
 		strings.IndexFunc(u, func(r rune) bool { return r < 0x20 || r == 0x7f }) < 0 {
 		p := u
@@ -96,7 +96,7 @@ func SanitizeURI(u string) string {
 		return "/"
 	}
 
-	return path.Clean(p.Path)
+	return path.Clean(p.EscapedPath())
 }
 
 // GetTplSubject extracts any custom i18n subject rendered in the given rendered

@@ -141,7 +141,9 @@ type Config struct {
 			} `koanf:"hcaptcha"`
 		} `koanf:"captcha"`
 
-		TrustedURLs []string `koanf:"trusted_urls"`
+		EnablePasskeyLogin  bool     `koanf:"enable_passkey_login"`
+		EnablePasswordLogin bool     `koanf:"enable_password_login"`
+		TrustedURLs         []string `koanf:"trusted_urls"`
 
 		SignedLinks struct {
 			Enabled bool   `koanf:"enabled"`
@@ -513,7 +515,7 @@ func initUrlConfig(ko *koanf.Koanf) *UrlConfig {
 	var rootPath, basePath string
 	if u, err := url.Parse(root); err == nil {
 		basePath = strings.TrimSuffix(u.Path, "/")
-		rootPath = "/" + basePath
+		rootPath = strings.TrimSuffix(path.Join("/", basePath), "/") + "/"
 	}
 
 	return &UrlConfig{
@@ -1501,7 +1503,7 @@ func initAuth(co *core.Core, db *sql.DB, ko *koanf.Koanf) (bool, *auth.Auth) {
 		}
 	}
 
-	// Setup the sessio manager callbacks for getting and setting cookies.
+	// Setup the session manager callbacks for getting and setting cookies.
 	cb := &auth.Callbacks{
 		GetCookie: func(name string, r any) (*http.Cookie, error) {
 			c := r.(*echo.Context)
@@ -1519,7 +1521,7 @@ func initAuth(co *core.Core, db *sql.DB, ko *koanf.Koanf) (bool, *auth.Auth) {
 		},
 	}
 
-	// Initiaize the auth module.
+	// Initialize the auth module.
 	a, err := auth.New(auth.Config{
 		OIDC:            oidcCfg,
 		SessionDuration: ko.Duration("security.session_duration"),
