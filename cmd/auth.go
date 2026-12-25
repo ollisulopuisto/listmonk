@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-webauthn/webauthn/protocol"
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/knadh/listmonk/internal/auth"
 	"github.com/knadh/listmonk/internal/i18n"
 	"github.com/knadh/listmonk/internal/notifs"
@@ -31,10 +33,18 @@ const (
 
 	passwordResetTTL = 30 * time.Minute
 	twofaTokenTTL    = 5 * time.Minute
+	totpSetupPrefix  = "totp-setup:"
 
 	// Length of reset and 2FA auth tokens.
 	tmpAuthTokenLen = 64
 )
+
+// identityRequest is used for reconfirming an action with either the
+// existing password or a passkey.
+type identityRequest struct {
+	Password string          `json:"password"`
+	Passkey  json.RawMessage `json:"passkey"`
+}
 
 type loginTpl struct {
 	Title       string
@@ -204,14 +214,21 @@ func (a *App) TwofaPage(c *echo.Context) error {
 
 // Logout logs a user out.
 func (a *App) Logout(c *echo.Context) error {
-	sess := c.Get(auth.SessionKey).(*simplesessions.Session)
+	sess, ok := c.Get(auth.SessionKey).(*simplesessions.Session)
+	if !ok {
+		return auth.ErrPermDenied
+	}
+
 	token, err := sess.String(sess.Get("oidc_token"))
 	if err != nil {
 		a.log.Printf("error reading OIDC session token: %v", err)
 	}
 
 	// Delete the session from the DB and cookie.
-	_ = sess.Destroy()
+	if err := sess.Destroy(); err != nil {
+		return err
+	}
+	a.audit(c, "auth.logout", nil)
 
 	// There might be an OIDC logout URL to redirect to.
 	var logoutURL string
@@ -339,6 +356,7 @@ func (a *App) OIDCFinish(c *echo.Context) error {
 				return a.renderLoginPage(c, err)
 			}
 			user = u
+			a.auditUser(c, user, "user.created", userLogMeta(user))
 			userErr = nil
 		} else {
 			return a.renderLoginPage(c, userErr)
@@ -353,6 +371,7 @@ func (a *App) OIDCFinish(c *echo.Context) error {
 	// Sync the roles from claims.
 	if a.cfg.Security.OIDC.AutoSyncRoles {
 		userRoleID, listRoleID := resolveOIDCRoles(claims.RawClaims, a.cfg.Security.OIDC.Roles, a.cfg.Security.OIDC.DefaultUserRoleID, a.cfg.Security.OIDC.DefaultListRoleID)
+		prev := user
 		user.UserRoleID = userRoleID
 		user.ListRoleID = nil
 		if listRoleID > 0 {
@@ -364,6 +383,13 @@ func (a *App) OIDCFinish(c *echo.Context) error {
 		if err != nil {
 			return a.renderLoginPage(c, err)
 		}
+		if prev.UserRole.ID != user.UserRole.ID || !sameListRole(prev.ListRoleID, user.ListRoleID) {
+			meta := userLogMeta(user)
+			meta["previous_user_role_id"] = prev.UserRole.ID
+			meta["previous_list_role_id"] = prev.ListRoleID
+			meta["method"] = auth.LoginOIDC
+			a.auditUser(c, user, "user.updated", meta)
+		}
 	}
 
 	// Update the user login state (avatar, logged in date) in the DB.
@@ -372,9 +398,10 @@ func (a *App) OIDCFinish(c *echo.Context) error {
 	}
 
 	// Set the session in the DB and cookie.
-	if err := a.auth.SaveSession(user, oidcToken, c); err != nil {
+	if err := a.auth.SaveSession(user, auth.LoginOIDC, oidcToken, c); err != nil {
 		return a.renderLoginPage(c, err)
 	}
+	a.auditUser(c, user, "auth.login", models.JSON{"method": auth.LoginOIDC})
 
 	// Redirect to the next page.
 	return c.Redirect(http.StatusFound, utils.SanitizeURI(state.Next))
@@ -412,15 +439,17 @@ func (a *App) ResetPage(c *echo.Context) error {
 		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.invalidResetLink")))
 	}
 
-	// Validate that the user exists.
-	_, err := a.core.GetUser(0, "", email)
+	user, err := a.core.GetUser(0, "", email)
 	if err != nil {
 		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.invalidResetLink")))
+	}
+	if !canResetPassword(user) {
+		return c.Render(http.StatusForbidden, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.invalidLogin")))
 	}
 
 	// Process the reset password request form with the new passwords.
 	if c.Request().Method == http.MethodPost {
-		return a.doResetPassword(c, token, email)
+		return a.doResetPassword(c, token, user)
 	}
 
 	// Render the reset password form for GET request.
@@ -565,6 +594,10 @@ func (a *App) createOIDCUser(claims auth.OIDCclaim, c *echo.Context) (auth.User,
 	return user, err
 }
 
+func sameListRole(a, b *int) bool {
+	return a == b || (a != nil && b != nil && *a == *b)
+}
+
 // doLogin logs a user in with a username and password.
 func (a *App) doLogin(c *echo.Context) error {
 	var (
@@ -604,6 +637,42 @@ func (a *App) verifyPassword(username, password string) (auth.User, error) {
 	return a.core.LoginUser(username, password)
 }
 
+// verifyIdentity reconfirms the current user before changing passkeys or TOTP.
+func (a *App) verifyIdentity(c *echo.Context, req identityRequest) (err error) {
+	defer func() {
+		if err != nil {
+			a.audit(c, "credentials.verification_failed", models.JSON{"action": c.Path()})
+		}
+	}()
+	user := auth.GetUser(c)
+	if !canManageTwofa(user) {
+		return echo.NewHTTPError(http.StatusForbidden, a.i18n.T("public.invalidFeature"))
+	}
+
+	if len(req.Passkey) == 0 {
+		_, err := a.verifyPassword(user.Username, req.Password)
+
+		return err
+	}
+
+	// The challenge is only valid if passkeys are enabled (BeginPasskeyVerify).
+	var (
+		invalid = echo.NewHTTPError(http.StatusForbidden, a.i18n.T("users.passkeyError"))
+		data, _ = tmptokens.Get(passkeyVerifyPrefix + auth.GetSessionID(c))
+	)
+	sess, ok := data.(*webauthn.SessionData)
+	if !ok {
+		return invalid
+	}
+
+	assertion, err := protocol.ParseCredentialRequestResponseBytes(req.Passkey)
+	if err != nil {
+		return invalid
+	}
+
+	return a.core.VerifyPasskey(a.passkeys, *sess, assertion, user.ID)
+}
+
 // finishPasswordLogin handles the last step after a password has been auth'd.
 // If 2FA is enabled, that's prompted, otherwise, the session is set and the user
 // is redirected to the next page.
@@ -626,10 +695,17 @@ func (a *App) finishPasswordLogin(c *echo.Context, user auth.User, next string) 
 		return c.Redirect(http.StatusFound, fmt.Sprintf("%s/login/twofa?token=%s&next=%s", uriAdmin, token, url.QueryEscape(next)))
 	}
 
+	// When only a passkey is enrolled, a password (including a reset) cannot satisfy 2FA.
+	if a.isTwofaMandatory(user) && a.hasTwofa(user) {
+		a.auditUser(c, user, "auth.login_failed", models.JSON{"method": auth.LoginPassword})
+		return a.renderLoginPage(c, errors.New(a.i18n.T("users.loginPasskey")))
+	}
+
 	// Set the session in the DB and cookie.
-	if err := a.auth.SaveSession(user, "", c); err != nil {
+	if err := a.auth.SaveSession(user, auth.LoginPassword, "", c); err != nil {
 		return err
 	}
+	a.auditUser(c, user, "auth.login", models.JSON{"method": auth.LoginPassword})
 
 	return c.Redirect(http.StatusFound, next)
 }
@@ -683,9 +759,11 @@ func (a *App) doFirstTimeSetup(c *echo.Context) error {
 		UserRoleID:    auth.SuperAdminRoleID,
 		Status:        auth.UserStatusEnabled,
 	}
-	if _, err := a.core.CreateUser(u); err != nil {
+	created, err := a.core.CreateUser(u)
+	if err != nil {
 		return err
 	}
+	a.auditUser(c, created, "user.created", userLogMeta(created))
 
 	// Log the user in directly.
 	user, err := a.core.LoginUser(username, password)
@@ -694,9 +772,10 @@ func (a *App) doFirstTimeSetup(c *echo.Context) error {
 	}
 
 	// Set the session in the DB and cookie.
-	if err := a.auth.SaveSession(user, "", c); err != nil {
+	if err := a.auth.SaveSession(user, auth.LoginPassword, "", c); err != nil {
 		return err
 	}
+	a.auditUser(c, user, "auth.login", models.JSON{"method": auth.LoginPassword})
 
 	return nil
 }
@@ -723,14 +802,9 @@ func (a *App) doForgotPassword(c *echo.Context) error {
 		return c.Render(http.StatusOK, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.resetLinkSent")))
 	}
 
-	// Get the user by email.
+	// Give the same response for unknown and ineligible accounts to prevent enumeration.
 	user, err := a.core.GetUser(0, "", email)
-	if err != nil {
-		return c.Render(http.StatusOK, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.resetLinkSent")))
-	}
-
-	// If the password login is disabled, do not proceed, but show success message to prevent email enumeration.
-	if !user.PasswordLogin {
+	if err != nil || !canResetPassword(user) {
 		return c.Render(http.StatusOK, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.resetLinkSent")))
 	}
 
@@ -784,8 +858,9 @@ func (a *App) doForgotPassword(c *echo.Context) error {
 }
 
 // doResetPassword handles the reset password form submission.
-func (a *App) doResetPassword(c *echo.Context, token, email string) error {
+func (a *App) doResetPassword(c *echo.Context, token string, user auth.User) error {
 	var (
+		email     = user.Email.String
 		password  = c.FormValue("password")
 		password2 = c.FormValue("password2")
 	)
@@ -803,22 +878,13 @@ func (a *App) doResetPassword(c *echo.Context, token, email string) error {
 		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.invalidResetLink")))
 	}
 
-	// Get the user.
-	user, err := a.core.GetUser(0, "", email)
-	if err != nil {
-		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.invalidResetLink")))
-	}
-
-	// Password login is disabled for the user.
-	if !user.PasswordLogin {
-		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("public.invalidFeature")))
-	}
-
 	user.Password = null.NewString(password, true)
 	if _, err := a.core.UpdateUserProfile(user.ID, user); err != nil {
 		a.log.Printf("error updating user password: %v", err)
 		return echo.NewHTTPError(http.StatusInternalServerError, a.i18n.T("globals.messages.internalError"))
 	}
+
+	a.auditUser(c, user, "auth.password_reset", nil)
 
 	// Invalidate pending links and all existing sessions after password reset.
 	deleteRecoveryTokens(user.ID, email)
@@ -853,11 +919,6 @@ func (a *App) doTwofaVerify(c *echo.Context, token string, userID int, next stri
 
 	totpCode := strings.TrimSpace(c.FormValue("totp_code"))
 
-	// Validate.
-	if !strHasLen(totpCode, 6, 6) {
-		return a.renderTwofaPage(c, token, next, a.i18n.T("globals.messages.invalidValue"))
-	}
-
 	// Get the user.
 	user, err := a.core.GetUser(userID, "", "")
 	if err != nil {
@@ -866,12 +927,13 @@ func (a *App) doTwofaVerify(c *echo.Context, token string, userID int, next stri
 
 	// Verify that TOTP is actually enabled for the user.
 	if user.TwofaType != models.TwofaTypeTOTP {
-		return a.renderTwofaPage(c, token, next, a.i18n.T("users.twoFANotEnabled"))
+		return a.renderTwofaPage(c, token, next, a.i18n.T("users.totpNotEnabled"))
 	}
 
 	// Verify the TOTP code.
-	valid := totp.Validate(totpCode, user.TwofaKey.String)
+	valid := strHasLen(totpCode, 6, 6) && totp.Validate(totpCode, user.TwofaKey.String)
 	if !valid {
+		a.auditUser(c, user, "auth.login_failed", models.JSON{"method": auth.LoginTOTP})
 		return a.renderTwofaPage(c, token, next, a.i18n.T("globals.messages.invalidValue"))
 	}
 
@@ -880,10 +942,10 @@ func (a *App) doTwofaVerify(c *echo.Context, token string, userID int, next stri
 		return c.Redirect(http.StatusFound, uriAdmin)
 	}
 
-	// Set the session.
-	if err := a.auth.SaveSession(user, "", c); err != nil {
+	if err := a.auth.SaveSession(user, auth.LoginTOTP, "", c); err != nil {
 		return err
 	}
+	a.auditUser(c, user, "auth.login", models.JSON{"method": auth.LoginTOTP})
 
 	// Redirect to the next page.
 	return c.Redirect(http.StatusFound, next)
@@ -891,12 +953,7 @@ func (a *App) doTwofaVerify(c *echo.Context, token string, userID int, next stri
 
 // GenerateTOTPQR generates a TOTP QR code for a user to scan with their authenticator app.
 func (a *App) GenerateTOTPQR(c *echo.Context) error {
-	u := c.Get(auth.UserHTTPCtxKey).(auth.User)
-
-	// If TOTP is already enabled, don't generate a new key.
-	if u.TwofaType == models.TwofaTypeTOTP {
-		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("users.twoFAAlreadyEnabled"))
-	}
+	u := auth.GetUser(c)
 
 	// Generate a new TOTP key.
 	key, err := totp.Generate(totp.GenerateOpts{
@@ -922,6 +979,9 @@ func (a *App) GenerateTOTPQR(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusInternalServerError, a.i18n.T("globals.messages.internalError"))
 	}
 
+	// Ensure that TOTP setup is tied to this session only.
+	tmptokens.Set(totpSetupPrefix+auth.GetSessionID(c), twofaTokenTTL, key.Secret())
+	c.Response().Header().Set("Cache-Control", "no-store")
 	return c.JSON(http.StatusOK, okResp{struct {
 		Secret string `json:"secret"`
 		QR     string `json:"qr"`
@@ -929,6 +989,38 @@ func (a *App) GenerateTOTPQR(c *echo.Context) error {
 		Secret: key.Secret(),
 		QR:     base64.StdEncoding.EncodeToString(buf.Bytes()),
 	}})
+}
+
+// isTwofaMandatory checks if 2FA is mandatory for the user.
+func (a *App) isTwofaMandatory(u auth.User) bool {
+	m := a.cfg.Security.MandatoryTwoFA
+	if !m.Enabled || !canManageTwofa(u) {
+		return false
+	}
+
+	// No roles means all roles.
+	return len(m.UserRoles) == 0 || slices.Contains(m.UserRoles, u.UserRole.ID)
+}
+
+// hasTwofa reports whether the account has a usable second factor.
+func (a *App) hasTwofa(u auth.User) bool {
+	return u.TwofaType == models.TwofaTypeTOTP || (a.passkeys != nil && u.HasPasskey)
+}
+
+// twofaPending reports whether the session's user has to set up mandatory 2FA.
+// OIDC sessions are exempt as the provider is responsible for MFA.
+func (a *App) twofaPending(c *echo.Context) bool {
+	u := auth.GetUser(c)
+	if !a.isTwofaMandatory(u) || a.hasTwofa(u) {
+		return false
+	}
+
+	sess, ok := c.Get(auth.SessionKey).(*simplesessions.Session)
+	if !ok {
+		return true
+	}
+	token, _ := sess.String(sess.Get("oidc_token"))
+	return token == ""
 }
 
 func (a *App) passwordLoginDisabled(c *echo.Context) error {
@@ -1017,6 +1109,15 @@ func validateOIDCSettings(set models.Settings, userRoles []auth.Role, listRoles 
 		return fmt.Errorf("OIDC default list role ID %d does not exist", o.DefaultListRoleID.Int)
 	}
 	return validateOIDCRoles(o.Roles, userRoles, listRoles)
+}
+
+// canManageTwofa checks if the current user can manage TOTP and passkeys.
+func canManageTwofa(u auth.User) bool {
+	return u.Type == auth.UserTypeUser && u.PasswordLogin
+}
+
+func canResetPassword(u auth.User) bool {
+	return u.Status == auth.UserStatusEnabled && u.Type == auth.UserTypeUser && u.PasswordLogin
 }
 
 // loginNonce verifies that the request really came from the login form.
