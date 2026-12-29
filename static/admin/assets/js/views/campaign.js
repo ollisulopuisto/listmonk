@@ -1,6 +1,9 @@
 import Alpine from 'alpinejs';
 import { convert, htmlToText } from '../content.js';
 import {
+  draftKey, fingerprint, hash, pickFields, pruneDrafts, readDraft, removeDraft, writeDraft,
+} from '../drafts.js';
+import {
   api,
   config,
   i18n,
@@ -31,7 +34,46 @@ function toLocalInput(iso) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function component(camp, sel) {
+// Phones, upright or on their side. The visual editor needs more room than they have.
+const phone = window.matchMedia('(max-width: 769px), (pointer: coarse) and (max-height: 500px)');
+
+const templatesFor = (type) => (window._templates || []).filter((t) => t.type === type);
+
+// The editable form of a campaign from the server.
+function toForm(c) {
+  // Default the content + archive templates if none are set.
+  const def = templatesFor('campaign').find((t) => t.is_default) || templatesFor('campaign')[0];
+
+  return {
+    id: c.id || null,
+    uuid: c.uuid || '',
+    status: c.status || 'draft',
+    type: c.type || 'regular',
+    name: c.name || '',
+    subject: c.subject || '',
+    from_email: c.from_email || config.from_email || '',
+    messenger: c.messenger || 'email',
+    content_type: c.content_type || 'richtext',
+    tags: Array.isArray(c.tags) ? c.tags : [],
+    lists: (Array.isArray(c.lists) ? c.lists : []).map((l) => new ListTag(l)),
+    template_id: c.template_id || def?.id || null,
+    body: c.body || '',
+    body_source: c.body_source || null,
+    altbody: c.altbody === undefined ? null : c.altbody,
+    media: (Array.isArray(c.media) ? c.media : []).map((m) => new MediaTag(m.id ? m : { ...m, filename: `❌ ${m.filename}` })),
+    headersStr: JSON.stringify(c.headers || [], null, 4),
+    attribsStr: c.attribs ? JSON.stringify(c.attribs, null, 4) : '{}',
+    archive: !!c.archive,
+    archive_slug: c.archive_slug || '',
+    archive_template_id: c.archive_template_id || def?.id || null,
+    archiveMetaStr: c.archive_meta ? JSON.stringify(c.archive_meta, null, 4) : '{}',
+    sendLater: !!c.send_at,
+    sendAtLocal: toLocalInput(c.send_at),
+    testEmails: [],
+  };
+}
+
+function component(camp, sel, userID) {
   const c = camp || {};
   const isNew = !c.id;
 
@@ -56,44 +98,28 @@ function component(camp, sel) {
     },
 
     form: {
-      id: c.id || null,
-      uuid: c.uuid || '',
-      status: c.status || 'draft',
-      type: c.type || 'regular',
-      name: c.name || '',
-      subject: c.subject || '',
-      from_email: c.from_email || config.from_email || '',
-      messenger: c.messenger || 'email',
-      content_type: c.content_type || 'richtext',
-      tags: Array.isArray(c.tags) ? c.tags : [],
-      lists: lists.map((l) => new ListTag(l)),
-      template_id: c.template_id || null,
-      body: c.body || '',
-      body_source: c.body_source || null,
-      altbody: c.altbody === undefined ? null : c.altbody,
-      media: (Array.isArray(c.media) ? c.media : []).map((m) => new MediaTag(m.id ? m : { ...m, filename: `❌ ${m.filename}` })),
-      headersStr: JSON.stringify(c.headers || [], null, 4),
-      attribsStr: c.attribs ? JSON.stringify(c.attribs, null, 4) : '{}',
-      archive: !!c.archive,
-      archive_slug: c.archive_slug || '',
-      archive_template_id: c.archive_template_id || null,
-      archiveMetaStr: c.archive_meta ? JSON.stringify(c.archive_meta, null, 4) : '{}',
-      sendLater: !!c.send_at,
-      sendAtLocal: toLocalInput(c.send_at),
-      testEmails: [],
+      ...toForm({ ...c, lists }),
+      // Visual isn't offered on phones and rich text is cramped there.
+      ...(isNew && phone.matches ? { content_type: 'markdown' } : {}),
     },
 
+    isPhone: phone.matches,
+
+    // Unsaved edits kept in the browser. `restored` = put back into the form on
+    // load, `conflict` = the campaign was saved elsewhere since, so ask first.
+    draft: { state: '', time: '' },
+    _draftKey: draftKey(userID, c.uuid),
+    _draftOff: isNew,
+    _draftTimer: null,
+    _draftStored: true,
+    _ownsDraft: false,
+    // Fingerprint of the form as last loaded or saved, and the hash of what the server has.
+    _clean: '',
+    _base: '',
+
     init() {
-      // Default the content + archive templates if none are set.
-      const def = this.templatesFor('campaign').find((t) => t.is_default) || this.templatesFor('campaign')[0];
-      if (def) {
-        if (!this.form.template_id) {
-          this.form.template_id = def.id;
-        }
-        if (!this.form.archive_template_id) {
-          this.form.archive_template_id = def.id;
-        }
-      }
+      phone.addEventListener('change', (e) => { this.isPhone = e.matches; });
+      this._initDraft();
 
       // Mount content editor plugins only when the 'content' tab is active.
       try {
@@ -151,11 +177,147 @@ function component(camp, sel) {
       // here would drop editorReady from the dependency set, so a later editor-ready
       // event wouldn't clear the spinner.
       const { contentReady, editorReady } = this;
-      return contentReady && this.form.content_type !== 'plain' && !editorReady;
+      return contentReady && this.form.content_type !== 'plain' && !this.isVisualOnPhone && !editorReady;
     },
 
-    templatesFor(type) {
-      return (window._templates || []).filter((t) => t.type === type);
+    // The visual editor isn't mounted on phones, which leaves the content as it is.
+    get isVisualOnPhone() {
+      return this.isPhone && this.form.content_type === 'visual';
+    },
+
+    templatesFor,
+
+    // ===============
+    // Drafts: unsaved edits kept in the browser.
+    _initDraft() {
+      if (this._draftOff) {
+        return;
+      }
+
+      this._clean = fingerprint(this.form);
+      this._base = hash(this._clean);
+      pruneDrafts(localStorage);
+
+      if (!this.canEdit) {
+        this._draftOff = true;
+        return;
+      }
+
+      const d = readDraft(localStorage, this._draftKey);
+      if (d && fingerprint(d.form) !== this._clean) {
+        this.draft.time = new Date(d.time).toLocaleString();
+        if (d.base === this._base) {
+          this._applyDraft(d);
+        } else {
+          this.draft.state = 'conflict';
+        }
+      }
+
+      // Reading the whole form makes this run on every change to it.
+      Alpine.effect(() => {
+        JSON.stringify(pickFields(this.form));
+        clearTimeout(this._draftTimer);
+        this._draftTimer = setTimeout(() => this._storeDraft(), 500);
+      });
+
+      // Phones discard background pages without any other warning.
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') {
+          this._storeDraft();
+        }
+      });
+      window.addEventListener('pagehide', () => this._storeDraft());
+
+      // Ask before leaving only when the edits couldn't be kept.
+      window.addEventListener('beforeunload', (e) => {
+        this._storeDraft();
+        if (!this._draftOff && !this._draftStored) {
+          e.preventDefault();
+        }
+      });
+    },
+
+    _isDirty() {
+      return fingerprint(this.form) !== this._clean;
+    },
+
+    _storeDraft() {
+      clearTimeout(this._draftTimer);
+      if (this._draftOff) {
+        return;
+      }
+
+      if (!this._isDirty()) {
+        // Leave alone a draft that another tab has made.
+        if (this._ownsDraft) {
+          removeDraft(localStorage, this._draftKey);
+          this._ownsDraft = false;
+        }
+        this._draftStored = true;
+        return;
+      }
+
+      // Don't write over an older draft that is still waiting for an answer.
+      if (this.draft.state === 'conflict') {
+        this._draftStored = false;
+        return;
+      }
+
+      this._draftStored = writeDraft(localStorage, this._draftKey, this.form, this._base);
+      this._ownsDraft = this._ownsDraft || this._draftStored;
+    },
+
+    _applyDraft(d) {
+      const f = { ...d.form };
+      f.lists = (f.lists || []).map((l) => new ListTag(l));
+      f.media = (f.media || []).map((m) => new MediaTag(m));
+      f.tags = f.tags || [];
+      if (f.content_type !== this.form.content_type) {
+        this.editorReady = false;
+      }
+      Object.assign(this.form, f);
+      this._ownsDraft = true;
+      this.draft.state = 'restored';
+    },
+
+    async onRestoreDraft() {
+      const d = readDraft(localStorage, this._draftKey);
+      if (!d) {
+        this.draft.state = '';
+        return;
+      }
+      if (this._isDirty() && !(await u.confirm(i18n.t('globals.messages.confirmOverwriteContent')))) {
+        return;
+      }
+
+      this._applyDraft(d);
+      this.$nextTick(() => this._syncEditor());
+    },
+
+    async onDiscardDraft() {
+      if (!(await u.confirm(i18n.t('campaigns.confirmDiscardDraft')))) {
+        return;
+      }
+
+      removeDraft(localStorage, this._draftKey);
+      if (this.draft.state === 'conflict') {
+        this.draft.state = '';
+        this._storeDraft();
+        return;
+      }
+
+      // Load the saved campaign again.
+      this._draftOff = true;
+      u.reload();
+    },
+
+    // Editors mount with the content that came with the page. Bring them up to
+    // date if the form has moved on, eg: a restored draft.
+    onEditorReady() {
+      this.editorReady = true;
+      if (this.form.body !== (c.body || '') || this.form.body_source !== (c.body_source || null)) {
+        this._syncEditor();
+      }
     },
 
     // Generate for the content-settings dropdown.
@@ -301,9 +463,21 @@ function component(camp, sel) {
         return;
       }
 
+      const sent = pickFields(this.form);
       const d = await api('campaigns', `/campaigns/${this.form.id}`, 'PUT', p);
       this._saved = true;
-      this.form.archive_slug = d.archive_slug || this.form.archive_slug;
+      if (d.archive_slug && this.form.archive_slug === sent.archive_slug) {
+        this.form.archive_slug = d.archive_slug;
+        sent.archive_slug = d.archive_slug;
+      }
+
+      // Edits made while the request was on its way are still unsaved.
+      this._clean = fingerprint(sent);
+      this._base = hash(fingerprint(toForm(d)));
+      if (this.draft.state === 'restored') {
+        this.draft.state = '';
+      }
+      this._storeDraft();
       u.toast(i18n.ts('globals.messages.updated', { name: d.name }));
     },
 

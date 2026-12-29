@@ -1539,6 +1539,16 @@ section.campaign {
         }
     }
 
+    .draft-notice {
+        flex-wrap: wrap;
+        margin-block-end: var(--space-4);
+    }
+
+    .visual-on-phone {
+        padding: var(--space-6) var(--space-4);
+        text-align: center;
+    }
+
     /* Carries the line under the tabs on to the right edge. */
     .content-settings {
         display: flex;
@@ -2338,10 +2348,70 @@ body.admin-public {
         column-gap: var(--space-4);
     }
 
+    /* The save button and the editor's tools need the top edge more than the
+       site's bar does. Let the bar scroll away on the campaign page. */
+    .main-bar:has(~ .container section.campaign) {
+        position: absolute;
+    }
+
     section.campaign {
+        --actions-height: 3.5rem;
+
         /* On its own row here, below the line. */
         .content-settings {
             box-shadow: none;
+        }
+
+        /* Test, preview and save on one row that stays in view. The header has no
+           box of its own, so that the row can stick for the length of the page. */
+        .page-header {
+            display: contents;
+        }
+
+        .page-header .buttons {
+            position: sticky;
+            top: 0;
+            z-index: 9;
+            flex-wrap: nowrap;
+            gap: var(--space-2);
+            height: var(--actions-height);
+            margin-block: var(--space-2);
+            background: var(--body);
+
+            > * {
+                flex: 1 1 auto;
+                width: auto;
+                min-width: 0;
+            }
+
+            > ot-dropdown {
+                flex: 0 0 auto;
+            }
+
+            button {
+                white-space: nowrap;
+            }
+
+            > button .icon {
+                display: none;
+            }
+
+            /* Only the icon fits. The label is still there for screen readers. */
+            .campaign-test-btn .label {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                overflow: hidden;
+                clip-path: inset(50%);
+            }
+        }
+
+        .rte-toolbar {
+            top: var(--actions-height);
+        }
+
+        .is-fullscreen .rte-toolbar {
+            top: 0;
         }
     }
 }

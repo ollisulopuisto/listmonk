@@ -14,9 +14,10 @@
 	window._templates = {{ ToJSON $d.Templates }};
 	const _camp = {{ ToJSON $c }};
 	const _sel = {{ ToJSON $d.SelectedListIDs }};
+	const _userID = {{ $d.Profile.ID }};
 </script>
 
-<section class="campaign" x-data="campaignView(_camp, _sel)" @keydown.ctrl.s.window.prevent="onSaveShortcut" @keydown.meta.s.window.prevent="onSaveShortcut">
+<section class="campaign" x-data="campaignView(_camp, _sel, _userID)" @keydown.ctrl.s.window.prevent="onSaveShortcut" @keydown.meta.s.window.prevent="onSaveShortcut">
 	{{- $showActions := and (not $isNew) $canManage -}}
 	{{- $showPreview := not $isNew -}}
 	{{- $showRight := or $showActions $showPreview -}}
@@ -42,7 +43,7 @@
 			<div class="col-6 hstack justify-end buttons">
 				{{- if $showActions }}
 					<ot-dropdown>
-						<button type="button" class="outline external campaign-test-btn dot-indicator" :class="{ 'is-active': form.testEmails.length > 0 }" popovertarget="campaign-test" :disabled="isNew">{{ Icon "mail" }} {{ .L.T "campaigns.sendTest" }}</button>
+						<button type="button" class="outline external campaign-test-btn dot-indicator" :class="{ 'is-active': form.testEmails.length > 0 }" popovertarget="campaign-test" :disabled="isNew">{{ Icon "mail" }} <span class="label">{{ .L.T "campaigns.sendTest" }}</span></button>
 						<div popover id="campaign-test" class="campaign-test">
 							<label data-field>
 								<ot-taginput x-model="form.testEmails"><input type="email" placeholder="{{ .L.T "globals.fields.emails" }}" :disabled="isNew" @blur="$el.value !== '' && $el.closest('ot-taginput').add($el.value)" autofocus /></ot-taginput>
@@ -63,6 +64,22 @@
 			</div>
 		{{- end }}
 	</header>
+
+	{{- if not $isNew }}
+		<div role="status">
+			<template x-if="draft.state">
+				<div role="alert" class="draft-notice hstack justify-between" :data-variant="draft.state === 'conflict' ? 'warning' : null">
+					<span x-show="draft.state === 'restored'">{{ .L.T "campaigns.draftRestored" }}</span>
+					<span x-show="draft.state === 'conflict'">{{ .L.T "campaigns.draftConflict" }}</span>
+					<span class="text-light" x-text="draft.time"></span>
+					<div class="hstack">
+						<button type="button" class="small" x-show="draft.state === 'conflict'" @click="onRestoreDraft">{{ .L.T "campaigns.restoreDraft" }}</button>
+						<button type="button" class="outline small" @click="onDiscardDraft">{{ .L.T "campaigns.discardDraft" }}</button>
+					</div>
+				</div>
+			</template>
+		</div>
+	{{- end }}
 
 	{{- if $isNew }}
 		<div role="tablist" data-variant="primary">
@@ -95,7 +112,7 @@
 							<option value="html">{{ .L.T "editor.contentType.html" }}</option>
 							<option value="markdown">{{ .L.T "editor.contentType.markdown" }}</option>
 							<option value="plain">{{ .L.T "editor.contentType.plain" }}</option>
-							<option value="visual">{{ .L.T "editor.contentType.visual" }}</option>
+							<option value="visual" :disabled="isPhone">{{ .L.T "editor.contentType.visual" }}</option>
 							<option value="emailmd">{{ .L.T "editor.contentType.emailmd" }}</option>
 						</select>
 					</div>
@@ -111,7 +128,7 @@
 						</div>
 					</template>
 
-					<template x-if="form.content_type === 'visual'">
+					<template x-if="form.content_type === 'visual' && !isPhone">
 						<div data-field>
 							<label>{{ .L.Tc "globals.terms.template" 1 }}</label>
 							<fieldset class="group">
