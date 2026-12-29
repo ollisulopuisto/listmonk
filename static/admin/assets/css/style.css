@@ -209,7 +209,8 @@ ot-tabs:not(:defined) {
     max-width: 100%;
     margin-bottom: var(--space-6);
     padding: 0;
-    overflow-x: auto;
+    /* Without the hidden, the browser makes the row scroll vertically too. */
+    overflow: auto hidden;
     background: transparent;
     border-radius: 0;
     box-shadow: inset 0 -1px var(--input);

@@ -18,6 +18,7 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 - CI sends the server one gateway command (`deploy <version>`, `promote <version>`) instead of a shell line, so its key can be limited to those.
 
 ### Fixed
+- The row of tabs on a phone scrolls sideways only. In Safari it could be dragged up and down too, until the tabs were cut off.
 - The public subscription form works again with ALTCHA on. The image lacked the captcha's script (`altcha.umd.js`, 404), so nobody could solve the check and every signup was refused.
 - The media window of the campaign and template editors opens again behind a reverse proxy that sends `X-Frame-Options: DENY`. The page in it now says, with `frame-ancestors 'self'`, that listmonk's own pages may frame it; other sites still may not.
 - Upstream sync repair: PR #30 (sync/upstream-20261101) merged with unresolved conflict markers in `cmd/media.go`, `go.sum`, and `static/admin/assets/js/richtext-editor.js`, breaking `go test ./...` and `bun run build` on master and failing PR #31's CI (run 41355154419). Resolved semantically: kept both `fmt` and `mime` imports in `cmd/media.go` (both used), kept both `isSafeLinkUrl` and `toast` imports in `richtext-editor.js` (both used), and took upstream's `smtppool v2.3.2` entries in `go.sum` (matches `go.mod`).
