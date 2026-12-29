@@ -10,7 +10,12 @@ import (
 	"golang.org/x/net/html/atom"
 )
 
-var reHiddenStyle = regexp.MustCompile(`(?i)(?:display\s*:\s*none|visibility\s*:\s*hidden)`)
+var (
+	reHiddenStyle = regexp.MustCompile(`(?i)(?:display\s*:\s*none|visibility\s*:\s*hidden)`)
+
+	// Addresses that are of use to a reader outside the HTML.
+	reTextLink = regexp.MustCompile(`(?i)^(?:https?|mailto|tel):`)
+)
 
 // HTMLToText renders an HTML e-mail body as readable plain text. Links are
 // written as "text (url)". Hidden elements, such as preheaders, are left out.
@@ -178,7 +183,7 @@ func (w *textWriter) link(n *html.Node) {
 	label := strings.TrimSpace(w.b.String()[start:])
 
 	href := strings.TrimSpace(getAttr(n, "href"))
-	if href == "" || strings.HasPrefix(href, "#") || strings.HasPrefix(strings.ToLower(href), "javascript:") {
+	if !reTextLink.MatchString(href) {
 		return
 	}
 
