@@ -202,6 +202,7 @@ var mcpTools = []mcpTool{
 			{"optin", "string", "single|double", true},
 			{"tags", "[]string", "Tags", false},
 			{"description", "string", "Description", false},
+			{"from_email", "string", "Sender of opt-in confirmations. Defaults to the global setting", false},
 		},
 	},
 	{
@@ -217,6 +218,7 @@ var mcpTools = []mcpTool{
 			{"status", "string", "active|archived", false},
 			{"tags", "[]string", "Tags", false},
 			{"description", "string", "Description", false},
+			{"from_email", "string", "Sender of opt-in confirmations. Defaults to the global setting", false},
 		},
 	},
 	{

@@ -437,6 +437,8 @@
     "lists.optins.double": "Varmennettu liittyminen",
     "lists.optins.single": "Yksinkertainen liittyminen",
     "lists.sendOptinCampaign": "Lähetä liittymiskampanja",
+    "lists.fromEmail": "Tilausvahvistuksen lähettäjä",
+    "lists.fromEmailHelp": "(Valinnainen) lähettäjän osoite tämän listan tilausvahvistuksiin. Jos tyhjä, käytetään asetusten ensimmäistä osoitetta.",
     "lists.subjectPrefix": "Kampanjan otsikon etuliite",
     "lists.subjectPrefixHelp": "(Valinnainen) etuliite tälle listalle lähetettävien kampanjoiden otsikoihin, esim. [Listan nimi]. Jos tyhjä, käytetään globaalia etuliitettä.",
     "lists.type": "Tyyppi",

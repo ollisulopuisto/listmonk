@@ -59,7 +59,7 @@ SELECT id, uuid, type FROM lists WHERE
     END);
 
 -- name: create-list
-INSERT INTO lists (uuid, name, type, optin, status, tags, description, subject_prefix) VALUES($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id;
+INSERT INTO lists (uuid, name, type, optin, status, tags, description, subject_prefix, from_email) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id;
 
 -- name: update-list
 WITH l AS (
@@ -71,6 +71,7 @@ WITH l AS (
         tags=$6::VARCHAR(100)[],
         description=(CASE WHEN $7 != '' THEN $7 ELSE description END),
         subject_prefix=$8,
+        from_email=$9,
         updated_at=NOW()
     WHERE id = $1
     RETURNING id, name, subject_prefix

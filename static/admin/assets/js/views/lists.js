@@ -19,6 +19,7 @@ function component(list = null) {
     status: 'active',
     tags: [],
     subject_prefix: '',
+    from_email: '',
     description: '',
   });
   const makeFormFromList = (list) => ({
@@ -68,7 +69,7 @@ function component(list = null) {
       });
     },
 
-    async onCreateOptinCampaign(id, name) {
+    async onCreateOptinCampaign(id, name, fromEmail) {
       if (!(await u.confirm())) {
         return;
       }
@@ -77,7 +78,7 @@ function component(list = null) {
         name: i18n.ts('lists.optinTo', { name }),
         subject: i18n.ts('lists.confirmSub', { name }),
         lists: [id],
-        from_email: config.from_email,
+        from_email: fromEmail || config.from_email,
         content_type: 'richtext',
         messenger: 'email',
         type: 'optin',
@@ -105,6 +106,7 @@ function component(list = null) {
         status: this.form.status,
         tags: u.normalizeTags(this.form.tags),
         subject_prefix: this.form.subject_prefix || '',
+        from_email: this.form.from_email || '',
         description: this.form.description || '',
       };
     },

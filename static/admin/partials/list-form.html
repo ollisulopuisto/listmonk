@@ -40,6 +40,15 @@
 			</label>
 
 			<label data-field>
+				{{ $root.L.T "lists.fromEmail" }}
+				<input name="from_email" list="list-from-emails" maxlength="2000" placeholder="{{ $root.ConfigJS.FromEmail }}" x-model="form.from_email" />
+				<small data-hint>{{ $root.L.T "lists.fromEmailHelp" }}</small>
+			</label>
+			<datalist id="list-from-emails">
+				{{- range $root.ConfigJS.FromEmails }}{{ if not (contains "{{" .) }}<option value="{{ . }}"></option>{{ end }}{{ end }}
+			</datalist>
+
+			<label data-field>
 				{{ $root.L.T "globals.fields.description" }}
 				<textarea name="description" maxlength="2000" x-model="form.description"></textarea>
 			</label>
