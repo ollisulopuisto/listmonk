@@ -76,8 +76,6 @@ type App struct {
 	// First time installation with no user records in the DB. Needs user setup.
 	needsUserSetup bool
 
-	// Global state that stores data on an available remote update.
-	update *AppUpdate
 	sync.Mutex
 }
 
@@ -340,11 +338,6 @@ func main() {
 
 	// i18n JSON string for admin HTML pages.
 	app.adminI18nJS = app.makeAdminJSI18n()
-
-	// Star the update checker.
-	if ko.Bool("app.check_updates") {
-		go app.checkUpdates(versionString, time.Hour*24)
-	}
 
 	// Start the app server.
 	srv := initHTTPServer(cfg, urlCfg, i18n, fs, app)

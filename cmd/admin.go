@@ -35,7 +35,6 @@ type serverConfig struct {
 	Langs         []i18nLang      `json:"langs"`
 	Lang          string          `json:"lang"`
 	Permissions   json.RawMessage `json:"permissions"`
-	Update        *AppUpdate      `json:"update"`
 	NeedsRestart  bool            `json:"needs_restart"`
 	HasLegacyUser bool            `json:"has_legacy_user"`
 	Version       string          `json:"version"`
@@ -95,7 +94,6 @@ func (a *App) makeServerConfig() (serverConfig, error) {
 
 	a.Lock()
 	out.NeedsRestart = a.needsRestart
-	out.Update = a.update
 	a.Unlock()
 	out.Version = versionString
 

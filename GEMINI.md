@@ -54,6 +54,7 @@ Tämä projekti noudattaa tiukkaa PR-pohjaista (Pull Request) kehitysmallia vika
  - **Cherry-pick -vaihtoehto:** Jos upstream-muutokset ovat massiivisia, harkitse vain kriittisten tietoturvakorjausten tai uusien ominaisuuksien cherry-pickaamista editoritiedostojen ulkopuolelta.
  - **Validointi:** Jokaisen synkronoinnin jälkeen varmista editorin toimivuus (sekä Tiptap että email-builder) ennen mergaamista main-haaraan.
  - **Käytä oikeaa mergeä, älä squashia:** Aiemmat synkronoinnit tehtiin squash-mergenä, jolloin `git merge-base master upstream/master` jäi vanhaksi ja seuraava synkronointi näytti 83 committia jäljessä, vaikka sisältö oli jo pääosin mukana. Tämä tuotti kymmeniä turhia konflikteja. Mergeä `upstream/master` aidolla merge-commitilla, jotta merge-base pysyy ajan tasalla.
+ - **Ei upstreamin päivitysilmoituksia:** `cmd/updates.go`, sen käynnistys `main.go`:ssa, ilmoitus `global-notices.html`:ssä ja kytkin yleisissä asetuksissa on poistettu tarkoituksella. Ne vertasivat upstreamin julkaisuja forkkiin, jolla on oma versiointi, joten ilmoitus näkyi aina. Jos synkronointi tuo ne takaisin, pidä poisto. Uudet upstream-muutokset huomaa `upstream-sync.yml`.
 
 8. Migraatioiden versiointi (kriittinen sudenkuoppa)
  - Migraatio ajetaan vain jos sen versio on **suurempi** kuin tietokantaan tallennettu versio (`cmd/upgrade.go`, `semver.Compare`). Lista `migList` on oltava aidosti nouseva.
