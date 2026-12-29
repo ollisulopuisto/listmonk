@@ -99,6 +99,28 @@ func TestResolvePathRejectsAbsoluteAndBackslashTraversal(t *testing.T) {
 	}
 }
 
+// Campaign attachments and inline images are read with the URL from GetURL.
+func TestGetBlobByURL(t *testing.T) {
+	c := &Client{opts: Opts{UploadPath: t.TempDir(), UploadURI: "/uploads", RootURL: "https://example.com/news"}}
+
+	for _, name := range []string{"image.png", "list-1/image.png"} {
+		if _, err := c.Put(name, "image/png", newReadSeeker([]byte(name))); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{name, c.GetURL(name)} {
+			if b, err := c.GetBlob(key); err != nil || string(b) != name {
+				t.Errorf("GetBlob(%q) = %q, %v; want %q", key, b, err, name)
+			}
+		}
+	}
+
+	for _, key := range []string{"../secret", "/etc/passwd"} {
+		if _, err := c.GetBlob(c.GetURL(key)); err == nil {
+			t.Errorf("GetBlob(%q) should be rejected", c.GetURL(key))
+		}
+	}
+}
+
 type readSeeker struct {
 	*bytes.Reader
 }
