@@ -54,6 +54,9 @@ editor.rowDelete
 editor.colLeft
 editor.colRight
 editor.colDelete
+editor.mergeRight
+editor.splitCell
+editor.tableProperties
 editor.tableDelete
 
 editor.contentType.richtext
@@ -91,6 +94,7 @@ globals.terms.confirmed
 globals.terms.unconfirmed
 globals.terms.settings
 settings.confirmRestart
+settings.general.rootPathChangeConfirm
 settings.security.disablePasswordLoginConfirm
 settings.smtp.testEnterEmail
 

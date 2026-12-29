@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+
+{% block head %}
+  <script>
+    // Apply the saved theme before the page renders.
+    try {
+      const theme = localStorage.getItem('theme');
+      if (theme === 'light' || theme === 'dark') document.documentElement.style.colorScheme = theme;
+    } catch {}
+  </script>
+  <link rel="stylesheet" href="/static/docs.css">
+  <script defer src="https://unpkg.com/@knadh/oat/oat.min.js"></script>
+  <script defer src="/search_index.en.js"></script>
+  <script defer src="/static/docs.js"></script>
+{% endblock head %}
+
+{% block layout %} data-sidebar-layout{% endblock layout %}
+
+{% block content %}
+{% set docs = get_section(path="docs/_index.md") %}
+<nav data-topnav>
+  <button class="outline" data-sidebar-toggle aria-label="Toggle navigation">☰</button>
+  <a href="/docs/" class="logo" aria-label="listmonk docs">{{ logo | safe }}</a>
+  <div class="hstack gap-6">
+    <a href="/">Home</a>
+    <a href="/docs/">Docs</a>
+    <a href="https://github.com/knadh/listmonk">GitHub&nbsp;↗</a>
+  </div>
+</nav>
+<aside data-sidebar>
+  <header>
+    <input type="search" placeholder="Search docs" aria-label="Search docs">
+    <div class="theme-switch hstack gap-1 mt-2" role="group" aria-label="Theme">
+      <button class="ghost small" value="" title="System" aria-label="System">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>
+      </button>
+      <button class="ghost small" value="light" title="Light" aria-label="Light">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4.22 4.22l1.42 1.42m12.72 12.72 1.42 1.42M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+      </button>
+      <button class="ghost small" value="dark" title="Dark" aria-label="Dark">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </div>
+  </header>
+  <nav aria-label="Documentation">
+    <ul>
+      <li><a href="/docs/"{% if not page %} aria-current="page"{% endif %}>{{ docs.title }}</a></li>
+      {% for item in docs.pages %}
+      {% if item.extra.group %}<li class="mt-6"><strong>{{ item.extra.group }}</strong></li>{% endif %}
+      <li><a href="{{ item.path }}"{% if item.path == current_path %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
+      {% if item.path == "/docs/apis/apis/" %}
+      <li><a href="/docs/swagger/">Swagger (OpenAPI)</a></li>
+      {% endif %}
+      {% endfor %}
+    </ul>
+  </nav>
+  <nav id="results" hidden aria-label="Search results" aria-live="polite"></nav>
+</aside>
+<main>
+  <div class="container flex">
+    <article>
+      {{ doc.content
+        | replace(from="<table>", to='<div class="table mb-6"><table>')
+        | replace(from="</table>", to="</table></div>")
+        | safe }}
+      <hr>
+      <nav class="hstack justify-between" aria-label="Adjacent pages">
+        {% if page %}
+        <a rel="prev" href="{{ page.lower.path | default(value=docs.path) }}">← {{ page.lower.title | default(value=docs.title) }}</a>
+        {% set next = page.higher %}
+        {% else %}
+        {% set next = docs.pages[0] %}
+        {% endif %}
+        {% if next %}<a rel="next" href="{{ next.path }}">{{ next.title }} →</a>{% endif %}
+      </nav>
+      <footer class="mt-8 mb-8"><small class="text-light">CC BY-SA 4.0</small></footer>
+    </article>
+    {% if doc.toc and doc.toc[0].children %}
+    <nav class="toc vstack gap-2 text-light" aria-label="On this page">
+      <strong>On this page</strong>
+      {% for h in doc.toc[0].children %}
+      <a class="unstyled" href="#{{ h.id }}">{{ h.title | replace(from="/", to="<wbr>/") | safe }}</a>
+      {% if h.level < doc.extra.toc_depth | default(value=3) %}
+        {% for sub in h.children %}
+        <a href="#{{ sub.id }}" class="unstyled sub">{{ sub.title }}</a>
+        {% endfor %}
+      {% endif %}
+      {% endfor %}
+    </nav>
+    {% endif %}
+  </div>
+</main>
+{% endblock content %}

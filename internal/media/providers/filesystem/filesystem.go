@@ -61,8 +61,13 @@ func (c *Client) GetURL(name string) string {
 	return fmt.Sprintf("%s%s/%s", c.opts.RootURL, c.opts.UploadURI, name)
 }
 
-// GetBlob accepts a key (relative path), reads the file, and returns the blob.
+// GetBlob accepts a key (relative path) or a URL made by GetURL, reads the
+// file, and returns the blob. Campaign attachments are looked up by URL.
 func (c *Client) GetBlob(key string) ([]byte, error) {
+	if c.opts.UploadURI != "" {
+		key = strings.TrimPrefix(key, c.GetURL(""))
+	}
+
 	fPath, err := c.resolvePath(key)
 	if err != nil {
 		return nil, err
