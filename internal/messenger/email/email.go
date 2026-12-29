@@ -213,17 +213,27 @@ func (e *Emailer) Push(m models.Message) error {
 		em.Headers.Del(hdrCc)
 	}
 
-	switch m.ContentType {
-	case "plain":
-		em.Text = []byte(m.Body)
-	default:
+	em.Text = textBody(m)
+	if m.ContentType != models.CampaignContentTypePlain {
 		em.HTML = m.Body
-		if len(m.AltBody) > 0 {
-			em.Text = m.AltBody
-		}
 	}
 
 	return srv.pool.Send(em)
+}
+
+// textBody returns the plain text part of a message. A campaign without its own
+// alternate text gets one generated from its HTML, links included, as HTML-only
+// bulk mail is more likely to be taken for spam.
+func textBody(m models.Message) []byte {
+	switch {
+	case m.ContentType == models.CampaignContentTypePlain:
+		return m.Body
+	case len(m.AltBody) > 0:
+		return m.AltBody
+	case m.Campaign != nil:
+		return []byte(utils.HTMLToText(m.Body))
+	}
+	return nil
 }
 
 // Flush flushes the message queue to the server.
