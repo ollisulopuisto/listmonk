@@ -1212,6 +1212,25 @@ func formatSQLExp(q string) string {
 	return q
 }
 
+// groupListsBySender groups lists by their opt-in sender, preserving the order.
+func groupListsBySender(lists []models.List) [][]models.List {
+	var (
+		out [][]models.List
+		idx = map[string]int{}
+	)
+	for _, l := range lists {
+		i, ok := idx[l.FromEmail]
+		if !ok {
+			i = len(out)
+			idx[l.FromEmail] = i
+			out = append(out, nil)
+		}
+		out[i] = append(out[i], l)
+	}
+
+	return out
+}
+
 // makeOptinNotifyHook returns an enclosed callback that sends optin confirmation e-mails.
 // This is plugged into the 'core' package to send optin confirmations when a new subscriber is
 // created via `core.CreateSubscriber()`.
@@ -1230,40 +1249,46 @@ func makeOptinNotifyHook(unsubHeader bool, u *UrlConfig, q *models.Queries, i *i
 			return 0, nil
 		}
 
-		var (
-			out      = subOptin{Subscriber: sub, Lists: lists}
-			qListIDs = url.Values{}
-		)
-
 		// Use one expiry for all links in this notification.
 		expiry := u.Signer.GetExpiry()
 
-		// Construct the opt-in URL with list IDs.
-		for _, l := range out.Lists {
-			qListIDs.Add("l", l.UUID)
+		// Lists can have different senders. Send one e-mail per sender, covering
+		// only the lists of that sender.
+		sent := 0
+		for _, group := range groupListsBySender(lists) {
+			var (
+				out      = subOptin{Subscriber: sub, Lists: group}
+				qListIDs = url.Values{}
+			)
+
+			// Construct the opt-in URL with list IDs.
+			for _, l := range out.Lists {
+				qListIDs.Add("l", l.UUID)
+			}
+			out.OptinURL = u.Signer.Sign(fmt.Sprintf(u.OptinURL, sub.UUID, qListIDs.Encode()), expiry)
+			out.UnsubURL = u.Signer.Sign(fmt.Sprintf(u.UnsubURL, dummyUUID, sub.UUID)+"?"+qListIDs.Encode(), expiry)
+			out.ManageURL = u.Signer.Sign(fmt.Sprintf(u.ManageURL, dummyUUID, sub.UUID)+"&"+qListIDs.Encode(), expiry)
+
+			// Unsub headers.
+			hdr := textproto.MIMEHeader{}
+			hdr.Set(models.EmailHeaderSubscriberUUID, sub.UUID)
+
+			// Attach List-Unsubscribe headers?
+			if unsubHeader {
+				unsubURL := out.UnsubURL
+				hdr.Set("List-Unsubscribe-Post", "List-Unsubscribe=One-Click")
+				hdr.Set("List-Unsubscribe", `<`+unsubURL+`>`)
+			}
+
+			// Send the e-mail.
+			if err := notifs.NotifyFrom(group[0].FromEmail, []string{sub.Email}, i.T("globals.buttons.confirmSubscription"), notifs.TplSubscriberOptin, out, hdr); err != nil {
+				lo.Printf("error sending opt-in e-mail for subscriber %d (%s): %s", sub.ID, sub.UUID, err)
+				return sent, err
+			}
+			sent += len(group)
 		}
-		out.OptinURL = u.Signer.Sign(fmt.Sprintf(u.OptinURL, sub.UUID, qListIDs.Encode()), expiry)
-		out.UnsubURL = u.Signer.Sign(fmt.Sprintf(u.UnsubURL, dummyUUID, sub.UUID)+"?"+qListIDs.Encode(), expiry)
-		out.ManageURL = u.Signer.Sign(fmt.Sprintf(u.ManageURL, dummyUUID, sub.UUID)+"&"+qListIDs.Encode(), expiry)
 
-		// Unsub headers.
-		hdr := textproto.MIMEHeader{}
-		hdr.Set(models.EmailHeaderSubscriberUUID, sub.UUID)
-
-		// Attach List-Unsubscribe headers?
-		if unsubHeader {
-			unsubURL := out.UnsubURL
-			hdr.Set("List-Unsubscribe-Post", "List-Unsubscribe=One-Click")
-			hdr.Set("List-Unsubscribe", `<`+unsubURL+`>`)
-		}
-
-		// Send the e-mail.
-		if err := notifs.Notify([]string{sub.Email}, i.T("globals.buttons.confirmSubscription"), notifs.TplSubscriberOptin, out, hdr); err != nil {
-			lo.Printf("error sending opt-in e-mail for subscriber %d (%s): %s", sub.ID, sub.UUID, err)
-			return 0, err
-		}
-
-		return len(lists), nil
+		return sent, nil
 	}
 }
 

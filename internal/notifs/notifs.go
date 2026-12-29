@@ -6,6 +6,7 @@ package notifs
 
 import (
 	"bytes"
+	"cmp"
 	"html/template"
 	"log"
 	"net/textproto"
@@ -69,8 +70,14 @@ func NotifySystem(subject, tplName string, data any, hdr textproto.MIMEHeader) e
 	return Notify(no.opt.SystemEmails, subject, tplName, data, hdr)
 }
 
-// Notify sends out an e-mail notification.
+// Notify sends out an e-mail notification from the default sender.
 func Notify(toEmails []string, subject, tplName string, data any, hdr textproto.MIMEHeader) error {
+	return NotifyFrom("", toEmails, subject, tplName, data, hdr)
+}
+
+// NotifyFrom sends out an e-mail notification from the given sender, or from
+// the default sender if it's empty.
+func NotifyFrom(from string, toEmails []string, subject, tplName string, data any, hdr textproto.MIMEHeader) error {
 	if len(toEmails) == 0 {
 		return nil
 	}
@@ -97,7 +104,7 @@ func Notify(toEmails []string, subject, tplName string, data any, hdr textproto.
 	m := models.Message{
 		Messenger:   email.MessengerName,
 		ContentType: no.opt.ContentType,
-		From:        no.opt.FromEmail,
+		From:        cmp.Or(from, no.opt.FromEmail),
 		To:          toEmails,
 		Subject:     subject,
 		Body:        body,

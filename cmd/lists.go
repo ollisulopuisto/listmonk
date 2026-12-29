@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"net/mail"
 	"strings"
 
 	"github.com/jmoiron/sqlx/types"
@@ -204,6 +205,8 @@ func (a *App) CreateList(c *echo.Context) error {
 		return err
 	}
 
+	l.FromEmail = strings.TrimSpace(l.FromEmail)
+
 	// Validate.
 	if err := a.validateListFields(l); err != nil {
 		return err
@@ -234,6 +237,8 @@ func (a *App) UpdateList(c *echo.Context) error {
 	if err := c.Bind(&l); err != nil {
 		return err
 	}
+
+	l.FromEmail = strings.TrimSpace(l.FromEmail)
 
 	// Validate.
 	if err := a.validateListFields(l); err != nil {
@@ -395,7 +400,25 @@ func (a *App) validateListFields(l models.List) error {
 		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("globals.messages.invalidName"))
 	}
 
+	if !isValidListSender(l.FromEmail) {
+		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("campaigns.fieldInvalidFromEmail"))
+	}
+
 	return a.validateListFilters(l.Type, l.Optin, l.Status)
+}
+
+// isValidListSender reports whether s is empty (use the default sender) or a
+// plain sender address. Opt-in confirmations don't render template expressions.
+func isValidListSender(s string) bool {
+	if s == "" {
+		return true
+	}
+	if len(s) > stdInputMaxLen || strings.ContainsAny(s, "\r\n") || models.HasTplExpr(s) {
+		return false
+	}
+
+	_, err := mail.ParseAddress(s)
+	return err == nil
 }
 
 // validateListFilters validates filter field enums.

@@ -7,6 +7,9 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 
 ## [Unreleased]
 
+### Added
+- Lists have an optional sender (`from_email`) for their double opt-in confirmations, so one install can confirm subscriptions from several domains. A subscriber who joins lists with different senders gets one confirmation per sender. Migration `v7.0.5`.
+
 ### Changed
 - Promoting to production now asks for the version. Without one `deploy.sh` refused every promote. The promote job that ran on version tags is gone for the same reason; production moves only from "Promote to Production".
 - CI sends the server one gateway command (`deploy <version>`, `promote <version>`) instead of a shell line, so its key can be limited to those.

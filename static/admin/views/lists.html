@@ -164,7 +164,7 @@
 												<a href="{{ URI "/admin/campaigns/new" }}?list_id={{ .ID }}" role="menuitem" class="button ghost" data-testid="btn-campaign">{{ Icon "send" }} {{ $.L.T "campaigns.newCampaign" }}</a>
 											{{- end }}
 											{{- if and (eq .Optin "double") ($d.Can "campaigns:manage" "campaigns:manage_all") }}
-												<button type="button" role="menuitem" class="ghost send-optin" data-testid="btn-send-optin-campaign" :disabled="isLoading('lists')" @click.prevent="onCreateOptinCampaign({{ .ID }}, {{ ToJSON .Name }})">
+												<button type="button" role="menuitem" class="ghost send-optin" data-testid="btn-send-optin-campaign" :disabled="isLoading('lists')" @click.prevent="onCreateOptinCampaign({{ .ID }}, {{ ToJSON .Name }}, {{ ToJSON .FromEmail }})">
 													{{ Icon "send" }} {{ $.L.T "lists.sendOptinCampaign" }}
 												</button>
 											{{- end }}

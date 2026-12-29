@@ -154,6 +154,7 @@ func installLists(q *models.Queries) (int, int) {
 		pq.StringArray{"test"},
 		"",
 		"", // subject_prefix
+		"", // from_email
 	); err != nil {
 		lo.Fatalf("error creating list: %v", err)
 	}
@@ -166,6 +167,7 @@ func installLists(q *models.Queries) (int, int) {
 		pq.StringArray{"test"},
 		"",
 		"", // subject_prefix
+		"", // from_email
 	); err != nil {
 		lo.Fatalf("error creating list: %v", err)
 	}

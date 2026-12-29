@@ -18,17 +18,19 @@ const (
 type List struct {
 	Base
 
-	UUID             string         `db:"uuid" json:"uuid"`
-	Name             string         `db:"name" json:"name"`
-	Type             string         `db:"type" json:"type"`
-	Optin            string         `db:"optin" json:"optin"`
-	Status           string         `db:"status" json:"status"`
-	Tags             pq.StringArray `db:"tags" json:"tags"`
-	Description      string         `db:"description" json:"description"`
-	SubjectPrefix    string         `db:"subject_prefix" json:"subject_prefix"`
-	SubscriberCount  int            `db:"subscriber_count" json:"subscriber_count"`
-	SubscriberCounts StringIntMap   `db:"subscriber_statuses" json:"subscriber_statuses"`
-	SubscriberID     int            `db:"subscriber_id" json:"-"`
+	UUID          string         `db:"uuid" json:"uuid"`
+	Name          string         `db:"name" json:"name"`
+	Type          string         `db:"type" json:"type"`
+	Optin         string         `db:"optin" json:"optin"`
+	Status        string         `db:"status" json:"status"`
+	Tags          pq.StringArray `db:"tags" json:"tags"`
+	Description   string         `db:"description" json:"description"`
+	SubjectPrefix string         `db:"subject_prefix" json:"subject_prefix"`
+	// FromEmail is the optional sender of the list's opt-in confirmations.
+	FromEmail        string       `db:"from_email" json:"from_email"`
+	SubscriberCount  int          `db:"subscriber_count" json:"subscriber_count"`
+	SubscriberCounts StringIntMap `db:"subscriber_statuses" json:"subscriber_statuses"`
+	SubscriberID     int          `db:"subscriber_id" json:"-"`
 
 	// This is only relevant when querying the lists of a subscriber.
 	SubscriptionStatus    string    `db:"subscription_status" json:"subscription_status,omitempty"`

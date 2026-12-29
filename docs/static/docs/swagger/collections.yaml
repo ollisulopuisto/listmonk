@@ -5261,6 +5261,7 @@ components:
           nullable: true
           additionalProperties: {type: integer}
         description: {type: string}
+        from_email: {type: string}
 
     NewList:
       type: object
@@ -5291,6 +5292,9 @@ components:
         description:
           type: string
           description: Description of the new list.
+        from_email:
+          type: string
+          description: Sender of the list's opt-in confirmations. Defaults to the first `app.from_email` address.
 
     UpdateList:
       type: object
@@ -5318,6 +5322,9 @@ components:
         description:
           type: string
           description: Description of the list.
+        from_email:
+          type: string
+          description: Sender of the list's opt-in confirmations. Omitting it clears the current value.
 
     CampaignFields:
       type: object

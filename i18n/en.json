@@ -539,6 +539,8 @@
     "settings.general.adminNotifEmailsHelp": "Comma-separated list of e-mail addresses to which admin notifications such as import updates, campaign completion, failure, etc. should be sent.",
     "settings.general.campaignSubjectPrefix": "Global campaign subject prefix (fallback)",
     "settings.general.campaignSubjectPrefixHelp": "(Optional) global fallback prefix for campaign subject lines. e.g., [Mailing list]. This is used if a list doesn't have its own prefix set.",
+    "lists.fromEmail": "Opt-in confirmation sender",
+    "lists.fromEmailHelp": "(Optional) 'From' address of this list's opt-in confirmation e-mails. If empty, the first address in the settings is used.",
     "lists.subjectPrefix": "Campaign subject prefix",
     "lists.subjectPrefixHelp": "(Optional) prefix for campaign subject lines sent to this list. e.g., [List name]. If empty, the global prefix is used.",
     "settings.general.checkUpdates": "Check for updates",
