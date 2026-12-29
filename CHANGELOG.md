@@ -8,6 +8,7 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 ## [Unreleased]
 
 ### Added
+- A campaign without its own plain text version is sent with one made from its HTML, both in test messages and in the real send. Links are written out, so the unsubscribe link of the template is in it too. A text version written by hand is sent as it is.
 - Lists have an optional sender (`from_email`) for their double opt-in confirmations, so one install can confirm subscriptions from several domains. A subscriber who joins lists with different senders gets one confirmation per sender. Migration `v7.0.5`.
 
 ### Changed

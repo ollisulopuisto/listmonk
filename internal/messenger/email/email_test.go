@@ -111,3 +111,26 @@ func TestPushMultipleDomains(t *testing.T) {
 	f(routed, "Two <News@Two.example>", "two:News@Two.example")
 	f(routed, "vip@one.example", "two:vip@one.example")
 }
+
+func TestTextBody(t *testing.T) {
+	const htm = `<p>Hi <a href="https://x.example/unsub">Unsubscribe</a></p>`
+	camp := &models.Campaign{}
+
+	tests := []struct {
+		name string
+		msg  models.Message
+		want string
+	}{
+		{"generated for a campaign", models.Message{Campaign: camp, ContentType: "richtext", Body: []byte(htm)}, "Hi Unsubscribe (https://x.example/unsub)"},
+		{"own text wins", models.Message{Campaign: camp, ContentType: "richtext", Body: []byte(htm), AltBody: []byte("own")}, "own"},
+		{"plain campaign", models.Message{Campaign: camp, ContentType: "plain", Body: []byte("a <b>")}, "a <b>"},
+		{"not a campaign", models.Message{ContentType: "html", Body: []byte(htm)}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := string(textBody(tt.msg)); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
