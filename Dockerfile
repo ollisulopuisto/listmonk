@@ -3,6 +3,8 @@ FROM oven/bun:1.4.3-alpine AS frontend-builder
 WORKDIR /app/static/admin
 
 COPY static/admin/package.json static/admin/bun.lock ./
+# package.json applies patchedDependencies during install.
+COPY static/admin/patches ./patches
 RUN bun install --frozen-lockfile
 
 COPY static/admin ./

@@ -68,8 +68,8 @@ func GenerateRandomString(n int) (string, error) {
 	return string(bytes), nil
 }
 
-// SanitizeURI takes a URL or URI, removes the domain from it, returns only the URI.
-// This is used for cleaning "next" redirect URLs/URIs to prevent open redirects.
+// SanitizeURI prevents open redirects after login by keeping only the
+// local path and query from the "next" URL.
 // Performance optimization: Uses a zero-allocation fast path for standard relative paths,
 // avoiding expensive url.Parse allocations (~3x faster, 0 allocs).
 func SanitizeURI(u string) string {
@@ -84,11 +84,17 @@ func SanitizeURI(u string) string {
 	if u[0] == '/' && (len(u) == 1 || (u[1] != '/' && u[1] != '\\')) &&
 		!strings.Contains(u, "..") && !strings.Contains(u, `\`) && !strings.Contains(u, "%") &&
 		strings.IndexFunc(u, func(r rune) bool { return r < 0x20 || r == 0x7f }) < 0 {
-		p := u
-		if idx := strings.IndexAny(p, "?#"); idx != -1 {
-			p = p[:idx]
+		u, _, _ = strings.Cut(u, "#")
+		p, q, _ := strings.Cut(u, "?")
+		uri := path.Clean(p)
+		if q == "" {
+			return uri
 		}
-		return path.Clean(p)
+		// Reuse the input when the path is already clean.
+		if len(uri) == len(p) {
+			return u
+		}
+		return uri + "?" + q
 	}
 
 	p, err := url.Parse(u)
@@ -96,7 +102,11 @@ func SanitizeURI(u string) string {
 		return "/"
 	}
 
-	return path.Clean(p.EscapedPath())
+	uri := path.Clean("/" + p.EscapedPath())
+	if p.RawQuery != "" {
+		uri += "?" + p.RawQuery
+	}
+	return uri
 }
 
 // GetTplSubject extracts any custom i18n subject rendered in the given rendered
