@@ -131,6 +131,12 @@ test('joins the selected tab to its content and keeps the tabs clear at every wi
     expect(s.x >= t.x + t.width || s.y >= t.y + t.height, `format button is clear of the tabs at ${width}px`).toBe(true);
     expect(t.x + t.width, `tabs fit the page at ${width}px`).toBeLessThanOrEqual(width);
   }
+
+  // On a phone the row scrolls sideways only. Safari lets a finger drag it up and
+  // down as well unless that axis is hidden, even with nothing to scroll to.
+  await expect(tabs).toHaveCSS('overflow-y', 'hidden');
+  await tabs.evaluate((el) => el.scrollTo(1000, 1000));
+  expect(await tabs.evaluate((el) => [el.scrollLeft > 0, el.scrollTop])).toEqual([true, 0]);
 });
 
 test('opens existing campaigns on View and preserves explicit editor tabs', async ({ page }) => {
