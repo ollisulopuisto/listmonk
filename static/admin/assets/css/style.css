@@ -202,9 +202,44 @@ ot-tabs:not(:defined) {
     }
 }
 
+/* Folder tabs: the selected tab is open towards the content that it switches. */
 [role="tablist"][data-variant="primary"] {
+    display: flex;
+    align-items: flex-end;
+    max-width: 100%;
     margin-bottom: var(--space-6);
-    background-color: light-dark(#ededee, var(--muted));
+    padding: 0;
+    overflow-x: auto;
+    background: transparent;
+    border-radius: 0;
+    box-shadow: inset 0 -1px var(--input);
+
+    > [role="tab"] {
+        padding: var(--space-3) var(--space-4);
+        color: var(--muted-foreground);
+        border: 1px solid transparent;
+        border-radius: var(--radius-medium) var(--radius-medium) 0 0;
+        outline-offset: -2px;
+
+        &:hover:not([aria-disabled="true"]) {
+            color: var(--foreground);
+            background: var(--muted);
+            border-bottom-color: var(--input);
+        }
+
+        &[aria-selected="true"],
+        &[aria-selected="true"]:hover {
+            color: var(--foreground);
+            background: var(--body);
+            border-color: var(--input);
+            border-bottom-color: var(--body);
+            box-shadow: inset 0 2px var(--primary);
+        }
+
+        &[aria-selected="true"] .icon {
+            color: var(--primary);
+        }
+    }
 }
 
 /* Fieldset-style cards. */
@@ -1494,16 +1529,23 @@ section.campaign {
     ot-tabs {
         display: flex;
         flex-wrap: wrap;
-        align-items: center;
-        gap: var(--space-3);
+
+        > [role="tablist"] {
+            flex: 1 1 auto;
+        }
 
         > [role="tabpanel"] {
             flex-basis: 100%;
         }
     }
 
+    /* Carries the line under the tabs on to the right edge. */
     .content-settings {
+        display: flex;
+        align-items: center;
         margin-inline-start: auto;
+        margin-bottom: var(--space-6);
+        box-shadow: inset 0 -1px var(--input);
     }
 
     .content-settings-label {
@@ -2297,9 +2339,9 @@ body.admin-public {
     }
 
     section.campaign {
-        [role="tablist"] {
-            max-width: 100%;
-            overflow-y: auto;
+        /* On its own row here, below the line. */
+        .content-settings {
+            box-shadow: none;
         }
     }
 }
