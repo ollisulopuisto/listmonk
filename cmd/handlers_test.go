@@ -102,3 +102,33 @@ func TestLoginNext(t *testing.T) {
 	f("/news", "/newsx", "/news/newsx")
 	f("/news", "//evil.com/x", "/news/x")
 }
+
+func TestAllowSameOriginFrame(t *testing.T) {
+	e := echo.New()
+	// A reverse proxy in front of the app sets this on every response.
+	e.Pre(func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			c.Response().Header().Set("X-Frame-Options", "DENY")
+			return next(c)
+		}
+	})
+	ok := func(c *echo.Context) error { return c.String(http.StatusOK, "") }
+	e.GET("/framed", allowSameOriginFrame(ok))
+	e.GET("/other", ok)
+
+	f := func(uri, frameOptions, csp string) {
+		t.Helper()
+
+		w := httptest.NewRecorder()
+		e.ServeHTTP(w, httptest.NewRequest(http.MethodGet, uri, nil))
+		if v := w.Header().Get("X-Frame-Options"); v != frameOptions {
+			t.Fatalf("%s: expected X-Frame-Options %q, got %q", uri, frameOptions, v)
+		}
+		if v := w.Header().Get("Content-Security-Policy"); v != csp {
+			t.Fatalf("%s: expected Content-Security-Policy %q, got %q", uri, csp, v)
+		}
+	}
+
+	f("/framed", "SAMEORIGIN", "frame-ancestors 'self'")
+	f("/other", "DENY", "")
+}

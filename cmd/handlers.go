@@ -77,7 +77,7 @@ func initHTTPHandlers(e *echo.Echo, a *App) {
 		g.GET(path.Join(uriAdmin, "/lists/forms"), a.adminPage(a.ViewForms))
 		g.GET(path.Join(uriAdmin, "/campaigns"), a.adminPage(pm(a.ViewCampaigns, auth.PermCampaignsGetAll, auth.PermCampaignsGet)))
 		g.GET(path.Join(uriAdmin, "/campaigns/media"), a.adminPage(pm(a.ViewMedia, auth.PermMediaGet)))
-		g.GET(path.Join(uriAdmin, "/campaigns/media/fragment"), a.adminPage(pm(a.ViewMediaFragment, auth.PermMediaGet)))
+		g.GET(path.Join(uriAdmin, "/campaigns/media/fragment"), a.adminPage(pm(allowSameOriginFrame(a.ViewMediaFragment), auth.PermMediaGet)))
 		g.GET(path.Join(uriAdmin, "/campaigns/analytics"), a.adminPage(pm(a.ViewCampaignAnalytics, auth.PermCampaignsGetAnalytics)))
 		g.GET(path.Join(uriAdmin, "/campaigns/new"), a.adminPage(pm(a.ViewNewCampaign, auth.PermCampaignsManageAll, auth.PermCampaignsManage)))
 		g.GET(path.Join(uriAdmin, "/campaigns/:id"), a.adminPage(pm(hasID(a.ViewCampaign), auth.PermCampaignsGetAll, auth.PermCampaignsGet)))
@@ -574,6 +574,17 @@ func renderSandboxedHTML(c *echo.Context, body string) error {
 	c.Response().Header().Set("X-Frame-Options", "SAMEORIGIN")
 	c.Response().Header().Set("X-Content-Type-Options", "nosniff")
 	return c.HTML(http.StatusOK, body)
+}
+
+// allowSameOriginFrame lets the admin's own pages load the handler's page in an iframe.
+// A reverse proxy may add "X-Frame-Options: DENY" to every response. Browsers ignore that
+// header when the response has a CSP frame-ancestors directive, so both are set here.
+func allowSameOriginFrame(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		c.Response().Header().Set("X-Frame-Options", "SAMEORIGIN")
+		c.Response().Header().Set("Content-Security-Policy", "frame-ancestors 'self'")
+		return next(c)
+	}
 }
 
 // routePath strips the configured mount before routing and redirects admin
