@@ -8,10 +8,12 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 ## [Unreleased]
 
 ### Added
+- Unsaved campaign edits are kept in the browser and put back after a reload, a closed tab or an expired session. If the campaign was saved elsewhere in the meantime, the page asks before restoring. If the browser cannot store the edits, it warns before leaving. Drafts are per user and campaign and are dropped after 30 days.
 - A campaign without its own plain text version is sent with one made from its HTML, both in test messages and in the real send. Links are written out, so the unsubscribe link of the template is in it too. A text version written by hand is sent as it is.
 - Lists have an optional sender (`from_email`) for their double opt-in confirmations, so one install can confirm subscriptions from several domains. A subscriber who joins lists with different senders gets one confirmation per sender. Migration `v7.0.5`.
 
 ### Changed
+- Campaign editor on phones: test, preview and save sit on one row that stays in view with the rich text tools while scrolling, new campaigns start as Markdown, and the visual editor is replaced by a note and the preview. Visual campaigns opened on a phone keep their content.
 - Promoting to production now asks for the version. Without one `deploy.sh` refused every promote. The promote job that ran on version tags is gone for the same reason; production moves only from "Promote to Production".
 - CI sends the server one gateway command (`deploy <version>`, `promote <version>`) instead of a shell line, so its key can be limited to those.
 
