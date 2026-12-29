@@ -27,6 +27,9 @@ COPY . .
 
 # Copy built admin dist from frontend-builder
 COPY --from=frontend-builder /app/static/admin/dist ./static/admin/dist
+# The same build writes this one outside dist. Without it the public
+# subscription form cannot solve its captcha, and every signup is refused.
+COPY --from=frontend-builder /app/static/public/static/altcha.umd.js ./static/public/static/altcha.umd.js
 
 # Build binary with version injection
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
