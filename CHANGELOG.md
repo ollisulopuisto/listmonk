@@ -17,6 +17,9 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 - Promoting to production now asks for the version. Without one `deploy.sh` refused every promote. The promote job that ran on version tags is gone for the same reason; production moves only from "Promote to Production".
 - CI sends the server one gateway command (`deploy <version>`, `promote <version>`) instead of a shell line, so its key can be limited to those.
 
+### Removed
+- The notice about new releases of upstream listmonk, its daily request to `update.listmonk.app` and its switch in the settings. Fork images carry no upstream version, so every upstream release looked new and the notice never went away. New upstream changes arrive through the daily sync workflow.
+
 ### Fixed
 - The row of tabs on a phone scrolls sideways only. In Safari it could be dragged up and down too, until the tabs were cut off.
 - The public subscription form works again with ALTCHA on. The image lacked the captcha's script (`altcha.umd.js`, 404), so nobody could solve the check and every signup was refused.
