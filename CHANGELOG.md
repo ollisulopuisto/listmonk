@@ -21,6 +21,7 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 - The notice about new releases of upstream listmonk, its daily request to `update.listmonk.app` and its switch in the settings. Fork images carry no upstream version, so every upstream release looked new and the notice never went away. New upstream changes arrive through the daily sync workflow.
 
 ### Fixed
+- Browsers get new styles and scripts after a release. The version in their addresses was the same in every release, so a browser could keep the old files for a year.
 - The row of tabs on a phone scrolls sideways only. In Safari it could be dragged up and down too, until the tabs were cut off.
 - The public subscription form works again with ALTCHA on. The image lacked the captcha's script (`altcha.umd.js`, 404), so nobody could solve the check and every signup was refused.
 - The media window of the campaign and template editors opens again behind a reverse proxy that sends `X-Frame-Options: DENY`. The page in it now says, with `frame-ancestors 'self'`, that listmonk's own pages may frame it; other sites still may not.

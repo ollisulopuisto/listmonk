@@ -21,6 +21,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -614,9 +615,8 @@ func initConstConfig(ko *koanf.Koanf) *Config {
 	c.BounceLettermintEnabled = ko.Bool("bounce.lettermint.enabled")
 	c.HasLegacyUser = ko.Exists("app.admin_username") || ko.Exists("app.admin_password")
 
-	// Fixed during build time so that it doesn't change across restarts.
-	av := md5.Sum([]byte(buildString))
-	c.AssetVersion = fmt.Sprintf("%x", av)[0:10]
+	// Changes only with the files, so that browsers keep them across restarts.
+	c.AssetVersion = makeAssetVersion(fs)
 
 	// Changes on every restart (specifically for admin-controlled custom.js|css endpoints).
 	cv := md5.Sum([]byte(time.Now().String()))
@@ -1184,17 +1184,49 @@ func initHTTPServer(cfg *Config, urlCfg *UrlConfig, i *i18n.I18n, fs stuffbin.Fi
 	return httpSrv
 }
 
+// makeAssetVersion returns a short hash of the bundled static files. It's made from
+// the files as build information may be missing or the same in two builds, which
+// would leave browsers with the old files.
+func makeAssetVersion(fs stuffbin.FileSystem) string {
+	paths := fs.List()
+	sort.Strings(paths)
+
+	h := md5.New()
+	for _, p := range paths {
+		if !strings.HasPrefix(p, "/admin/static/") && !strings.HasPrefix(p, "/public/static/") {
+			continue
+		}
+
+		b, err := fs.Read(p)
+		if err != nil {
+			lo.Fatalf("error reading static file %s: %v", p, err)
+		}
+		fmt.Fprintf(h, "%s %d\n", p, len(b))
+		h.Write(b)
+	}
+
+	return fmt.Sprintf("%x", h.Sum(nil))[0:10]
+}
+
 // staticServer returns an http.Handler that serves static files from the stuffbin
 // FS, preferring precompressed .gz variants.
 func staticServer(fs stuffbin.FileSystem) http.Handler {
 	fSrv := fs.FileServer()
 
-	// Set long cache headers. New dists have `?v=.AssetVersion` param that changes,
-	// so that'll bust cache.
-	const cacheControl = "public, max-age=31536000, immutable"
+	// Set long cache headers on URLs that change with the file: those with the
+	// `?v=.AssetVersion` param, and JS chunks that have a hash in their names.
+	// The browser has to check the rest (eg: icons.svg) for a new version.
+	const (
+		cacheLong  = "public, max-age=31536000, immutable"
+		cacheCheck = "public, no-cache"
+	)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", cacheControl)
+		if r.URL.Query().Get("v") != "" || strings.HasPrefix(r.URL.Path, "/admin/static/js/chunks/") {
+			w.Header().Set("Cache-Control", cacheLong)
+		} else {
+			w.Header().Set("Cache-Control", cacheCheck)
+		}
 
 		// Allow the ALTCHA to load in forms embedded on any site.
 		if r.URL.Path == "/public/static/altcha.umd.js" {
