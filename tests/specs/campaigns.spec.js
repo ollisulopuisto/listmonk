@@ -111,6 +111,28 @@ test('shows the seeded campaign and previews it from the listing', async ({ page
   await expect(page.locator('.preview-modal iframe')).not.toHaveAttribute('src');
 });
 
+test('joins the selected tab to its content and keeps the tabs clear at every width', async ({ page }) => {
+  const c = await create(page);
+  await page.goto(`${CAMPAIGNS}/${c.id}#tab=content`);
+  await editorReady(page);
+
+  // The selected tab is open at the bottom; the others stand on the line.
+  const background = await page.locator('body').evaluate((el) => getComputedStyle(el).backgroundColor);
+  await expect(tab(page, 'Content')).toHaveCSS('border-bottom-color', background);
+  await expect(tab(page, 'Archive')).toHaveCSS('border-bottom-color', 'rgba(0, 0, 0, 0)');
+
+  // The format button must not cover the tabs, nor the tabs widen the page.
+  const tabs = page.locator('section.campaign ot-tabs > [role="tablist"]');
+  const settings = page.locator('button[popovertarget="content-settings"]');
+  for (const width of [1400, 1000, 800, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const t = await tabs.boundingBox();
+    const s = await settings.boundingBox();
+    expect(s.x >= t.x + t.width || s.y >= t.y + t.height, `format button is clear of the tabs at ${width}px`).toBe(true);
+    expect(t.x + t.width, `tabs fit the page at ${width}px`).toBeLessThanOrEqual(width);
+  }
+});
+
 test('opens existing campaigns on View and preserves explicit editor tabs', async ({ page }) => {
   const c = await create(page, { name: 'View newsletter', tags: ['news'], lists: [1, 2] });
   await page.goto(CAMPAIGNS);
