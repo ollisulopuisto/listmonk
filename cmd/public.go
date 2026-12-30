@@ -137,6 +137,22 @@ type msgTpl struct {
 	Message      string
 }
 
+// subFormResult is what a processed subscription request was for.
+type subFormResult struct {
+	Email string
+	Lists []models.List
+
+	// HasOptin indicates whether the requested lists include a double opt-in list,
+	// independent of the subscriber's current membership or confirmation status.
+	HasOptin bool
+}
+
+type subDoneTpl struct {
+	publicTpl
+	subFormResult
+	Message string
+}
+
 type subFormTpl struct {
 	publicTpl
 	Lists   []models.List
@@ -648,7 +664,7 @@ func (a *App) SubscriptionForm(c *echo.Context) error {
 		}
 	}
 
-	hasOptin, err := a.processSubForm(c)
+	res, err := a.processSubForm(c)
 	if err != nil {
 		e, ok := err.(*echo.HTTPError)
 		if !ok {
@@ -670,11 +686,14 @@ func (a *App) SubscriptionForm(c *echo.Context) error {
 	// If there were double optin lists, show the opt-in pending message instead of
 	// the subscription confirmation message.
 	msg := "public.subConfirmed"
-	if hasOptin {
+	if res.HasOptin {
 		msg = "public.subOptinPending"
 	}
 
-	return c.Render(http.StatusOK, tplMessage, makeMsgTpl(a.i18n.T("globals.buttons.subscribe"), "", a.i18n.Ts(msg)))
+	out := subDoneTpl{subFormResult: res, Message: a.i18n.Ts(msg)}
+	out.Title = a.i18n.T("globals.buttons.subscribe")
+
+	return c.Render(http.StatusOK, "subscription-done", out)
 }
 
 // PublicSubscription handles subscription requests coming from public
@@ -684,14 +703,14 @@ func (a *App) PublicSubscription(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("public.invalidFeature"))
 	}
 
-	hasOptin, err := a.processSubForm(c)
+	res, err := a.processSubForm(c)
 	if err != nil {
 		return err
 	}
 
 	return c.JSON(http.StatusOK, okResp{struct {
 		HasOptin bool `json:"has_optin"`
-	}{hasOptin}})
+	}{res.HasOptin}})
 }
 
 // LinkRedirect redirects a link UUID to its original underlying link
@@ -869,9 +888,9 @@ func drawTransparentImage(h, w int) []byte {
 }
 
 // processSubForm processes an incoming form/public API subscription request.
-// The bool indicates whether the requested lists include a double opt-in list,
-// independent of the subscriber's current membership or confirmation status.
-func (a *App) processSubForm(c *echo.Context) (bool, error) {
+// The result repeats only what was requested. It must not reveal whether the
+// address was already subscribed.
+func (a *App) processSubForm(c *echo.Context) (subFormResult, error) {
 	// Get and validate fields.
 	var req struct {
 		Name          string   `form:"name" json:"name"`
@@ -879,21 +898,21 @@ func (a *App) processSubForm(c *echo.Context) (bool, error) {
 		FormListUUIDs []string `form:"l" json:"list_uuids"`
 	}
 	if err := c.Bind(&req); err != nil {
-		return false, err
+		return subFormResult{}, err
 	}
 
 	if len(req.FormListUUIDs) == 0 {
-		return false, echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("public.noListsSelected"))
+		return subFormResult{}, echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("public.noListsSelected"))
 	}
 
 	// Validate fields.
 	if len(req.Email) > 1000 {
-		return false, echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("globals.messages.invalidEmail"))
+		return subFormResult{}, echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("globals.messages.invalidEmail"))
 	}
 
 	em, err := a.importer.SanitizeEmail(req.Email)
 	if err != nil {
-		return false, echo.NewHTTPError(http.StatusBadRequest, err.Error())
+		return subFormResult{}, echo.NewHTTPError(http.StatusBadRequest, err.Error())
 	}
 	req.Email = em
 
@@ -902,7 +921,7 @@ func (a *App) processSubForm(c *echo.Context) (bool, error) {
 		// If there's no name, use the name bit from the e-mail.
 		req.Name = strings.Split(req.Email, "@")[0]
 	} else if len(req.Name) > stdInputMaxLen {
-		return false, echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("globals.messages.invalidName"))
+		return subFormResult{}, echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("globals.messages.invalidName"))
 	}
 
 	listUUIDs := pq.StringArray(req.FormListUUIDs)
@@ -910,17 +929,17 @@ func (a *App) processSubForm(c *echo.Context) (bool, error) {
 	// Fetch the list types and ensure that they are not private.
 	lists, err := a.core.GetListsByOptin(nil, req.FormListUUIDs, "")
 	if err != nil {
-		return false, echo.NewHTTPError(http.StatusInternalServerError, fmt.Sprintf("%s", err.(*echo.HTTPError).Message))
+		return subFormResult{}, echo.NewHTTPError(http.StatusInternalServerError, fmt.Sprintf("%s", err.(*echo.HTTPError).Message))
 	}
 
-	hasOptin := false
+	out := subFormResult{Email: req.Email, Lists: lists}
 	for _, l := range lists {
 		if l.Type == models.ListTypePrivate {
-			return false, echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("globals.messages.invalidUUID"))
+			return subFormResult{}, echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("globals.messages.invalidUUID"))
 		}
 
 		if l.Optin == models.ListOptinDouble {
-			hasOptin = true
+			out.HasOptin = true
 		}
 	}
 
@@ -931,7 +950,7 @@ func (a *App) processSubForm(c *echo.Context) (bool, error) {
 		Status: models.SubscriberStatusEnabled,
 	}, nil, listUUIDs, false, true)
 	if err == nil {
-		return hasOptin, nil
+		return out, nil
 	}
 
 	// Insert returned an error. Examine it.
@@ -942,22 +961,22 @@ func (a *App) processSubForm(c *echo.Context) (bool, error) {
 		// Get the subscriber from the DB by their email.
 		sub, err := a.core.GetSubscriber(0, "", req.Email)
 		if err != nil {
-			return false, err
+			return subFormResult{}, err
 		}
 
 		// Update the subscriber's subscriptions in the DB.
 		_, _, err = a.core.UpdateSubscriberWithLists(sub.ID, sub, nil, listUUIDs, false, false, true, nil, true)
 		if err == nil {
-			return hasOptin, nil
+			return out, nil
 		}
 		lastErr = err
 	}
 
 	// Something else went wrong.
 	if e, ok := lastErr.(*echo.HTTPError); ok {
-		return false, echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("%s", e.Message))
+		return subFormResult{}, echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("%s", e.Message))
 	}
-	return false, echo.NewHTTPError(http.StatusInternalServerError, a.i18n.T("public.errorProcessingRequest"))
+	return subFormResult{}, echo.NewHTTPError(http.StatusInternalServerError, a.i18n.T("public.errorProcessingRequest"))
 }
 
 // sendSubManageLink e-mails the subscriber a short-lived signed link to manage their preferences and data.

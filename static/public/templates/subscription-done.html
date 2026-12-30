@@ -1,0 +1,20 @@
+{{ define "subscription-done" }}
+{{ template "header" .}}
+<section>
+    <h2>{{ .Data.Title }}</h2>
+    <p>{{ .Data.Message }}</p>
+
+    <dl class="details">
+        <dt>{{ L.T "globals.fields.email" }}</dt>
+        <dd>{{ .Data.Email }}</dd>
+        {{ if .Data.Lists }}
+            <dt>{{ L.Tc "globals.terms.list" (len .Data.Lists) }}</dt>
+            {{ range $l := .Data.Lists }}
+                <dd>{{ $l.Name }}</dd>
+            {{ end }}
+        {{ end }}
+    </dl>
+</section>
+
+{{ template "footer" .}}
+{{ end }}
