@@ -25,7 +25,7 @@
 {{- $canManage := .CanManage -}}
 {{- $m := .Media -}}
 <figure class="card">
-	<a class="thumb" href="{{ $m.URL }}" @click.prevent="onPreview({{ ToJSON $m }})" target="_blank" rel="noopener noreferrer" title="{{ $m.Filename }}">
+	<a class="thumb" href="{{ $m.URL }}" @click.prevent="{{ if eq .Mode "picker" }}onPick{{ else }}onPreview{{ end }}({{ ToJSON $m }})" target="_blank" rel="noopener noreferrer" title="{{ $m.Filename }}">
 		{{- if $m.ThumbURL.Valid }}
 			<img src="{{ $m.ThumbURL.String }}" alt="{{ $m.Filename }}" />
 		{{- else }}

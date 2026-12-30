@@ -30,7 +30,7 @@ SELECT * FROM media WHERE
 -- prefixes (same guard as query-media), to items the user may see. An item
 -- outside that scope matches no row and the caller returns 404, so a
 -- list-restricted user cannot modify another list's media by ID.
-UPDATE media SET tags=$4::TEXT[]
+UPDATE media SET tags=COALESCE($4::TEXT[], '{}')
     WHERE id=$1
         AND provider=$2
         AND (COALESCE(CARDINALITY($3::TEXT[]), 0) = 0 OR filename ILIKE ANY($3));

@@ -28,7 +28,7 @@ class VisualEditor extends HTMLElement {
     const iframe = document.createElement('iframe');
     iframe.id = 'visual-editor';
     iframe.className = 'visual-editor';
-    iframe.title = 'Visual email editor';
+    iframe.setAttribute('aria-label', 'Visual email editor');
 
     iframe.setAttribute('sandbox', 'allow-scripts allow-downloads allow-forms');
     this.iframe = iframe;

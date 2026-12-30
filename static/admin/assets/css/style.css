@@ -1167,20 +1167,59 @@ td > .empty-state {
 .media-picker-modal {
     border-color: light-dark(var(--faint-foreground), var(--border));
     padding: 0;
-    min-width: min(90vw, 900px);
-    max-height: calc(100vh - 40px);
+    width: min(95vw, 1200px);
+    max-width: none;
+    max-height: none;
+    height: calc(100dvh - 40px);
+
+    .dialog-card {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+    }
 
     .dialog-body {
         background: var(--body);
-        padding-left: 0;
-        padding-right: 0;
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+        padding: 0;
     }
 
     iframe {
         border: 0;
-        min-height: 70vh;
+        display: block;
+        height: 100%;
         width: 100%;
     }
+}
+
+.media-fragment .media-files {
+    padding-top: var(--space-4);
+}
+
+.media-fragment .sidebar-content {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    margin: 0;
+    padding: 0;
+
+    > .title {
+        display: none;
+    }
+}
+
+/* Inside the picker, editing a file fills the window instead of opening a second one in it. */
+.media-fragment .media-preview {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    height: 100dvh;
+    margin: 0;
+    max-height: none;
+    max-width: none;
+    width: 100vw;
 }
 
 /* Editors */

@@ -91,6 +91,7 @@ function component(camp, sel, userID) {
     editorReady: false,
     visualTemplateId: null,
     _mediaTarget: null,
+    _mediaOnClose: null,
     _saved: false,
 
     preview: {
@@ -617,8 +618,9 @@ function component(camp, sel, userID) {
 
     // ===============
     // Media picker.
-    _openMedia(target) {
+    _openMedia(target, onClose = null) {
       this._mediaTarget = target;
+      this._mediaOnClose = onClose;
       this.$refs.mediaFrame.src = `${urls.admin}/campaigns/media/fragment?t=${Date.now()}`;
       this.$refs.mediaDialog.showModal();
     },
@@ -628,11 +630,17 @@ function component(camp, sel, userID) {
     },
 
     onEditorMedia(e) {
-      this._openMedia(e.type === 'richtext-media' ? e.detail.cb : 'visual');
+      if (e.type === 'richtext-media') {
+        this._openMedia(e.detail.cb, e.detail.onClose);
+      } else {
+        this._openMedia('visual');
+      }
     },
 
     onMediaClose() {
       this._mediaTarget = null;
+      this._mediaOnClose?.();
+      this._mediaOnClose = null;
     },
 
     onPasteAttachment(m) {
