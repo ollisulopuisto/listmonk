@@ -1,3 +1,45 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f9f9f9;
+  --surface: #fff;
+  --text: #111;
+  --text-label: #444;
+  --text-muted: #666;
+  --text-faint: #888;
+  --text-footer: #aaa;
+  --link: #0055d4;
+  --link-line: #abcbfb;
+  --primary: #0055d4;
+  --primary-line: #0055d4;
+  --hover: #333;
+  --line: #eee;
+  --input-line: #ddd;
+  --row-hover: #f8f8f8;
+  --shadow: #f3f3f3;
+  --error: #FF5722;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111214;
+    --surface: #1b1d20;
+    --text: #ececee;
+    --text-label: #c6c8cc;
+    --text-muted: #a5a8ae;
+    --text-faint: #a5a8ae;
+    --text-footer: #8b8e95;
+    --link: #8ab4ff;
+    --link-line: #3d5f99;
+    --primary: #0055d4;
+    --primary-line: #8ab4ff;
+    --hover: #3a3d43;
+    --line: #303338;
+    --input-line: #6b6f77;
+    --row-hover: #25282c;
+    --shadow: transparent;
+    --error: #ff8a65;
+  }
+}
+
 * {
   box-sizing: border-box;
 }
@@ -7,22 +49,22 @@ html, body {
   min-width: 320px;
 }
 body {
-  background: #f9f9f9;
+  background: var(--bg);
   font-family: "Inter", "Open Sans", "Helvetica Neue", sans-serif;
   font-size: 16px;
   line-height: 26px;
-  color: #111;
+  color: var(--text);
 }
 a {
-  color: #0055d4;
-  text-decoration-color: #abcbfb;
+  color: var(--link);
+  text-decoration-color: var(--link-line);
 }
 a:hover {
-  color: #111;
+  color: var(--text);
 }
 label {
   cursor: pointer;
-  color: #444;
+  color: var(--text-label);
 }
 h1,
 h2,
@@ -33,7 +75,7 @@ h4 {
 hr {
   border: 0;
   height: 1px;
-  background: #eee;
+  background: var(--line);
 }
 .section {
   margin-bottom: 45px;
@@ -41,15 +83,16 @@ hr {
 
 input[type="text"], input[type="email"], input[type="password"], select {
   padding: 10px 15px;
-  border: 1px solid #888;
   border-radius: 3px;
   width: 100%;
-  box-shadow: 2px 2px 0 #f3f3f3;
-  border: 1px solid #ddd;
+  box-shadow: 2px 2px 0 var(--shadow);
+  border: 1px solid var(--input-line);
+  background: var(--surface);
+  color: var(--text);
   font-size: 1em;
 }
   input:focus {
-    border-color: #0055d4;
+    border-color: var(--primary-line);
   }
 
 input:focus::placeholder {
@@ -70,10 +113,10 @@ input[disabled] {
   font-size: 0.875em;
 }
 .error {
-  color: #FF5722;
+  color: var(--error);
 }
 .button {
-  background: #0055d4;
+  background: var(--primary);
   padding: 15px 30px;
   border-radius: 3px;
   border: 0;
@@ -86,17 +129,17 @@ input[disabled] {
   text-align: center;
 }
 .button:hover {
-  background: #333;
+  background: var(--hover);
   color: #fff;
 }
 .button.button-outline {
-  background: #fff;
-  border: 1px solid #0055d4;
-  color: #0055d4;
+  background: var(--surface);
+  border: 1px solid var(--primary-line);
+  color: var(--primary-line);
 }
 .button.button-outline:hover {
-  border-color: #333;
-  background-color: #333;
+  border-color: var(--hover);
+  background-color: var(--hover);
   color: #fff;
 }
 
@@ -106,14 +149,14 @@ input[disabled] {
 }
 
 .wrap {
-  background: #fff;
+  background: var(--surface);
   padding: 40px;
-  box-shadow: 2px 2px 0 #f3f3f3;
-  border: 1px solid #eee;
+  box-shadow: 2px 2px 0 var(--shadow);
+  border: 1px solid var(--line);
 }
 
 .header {
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--line);
   padding-bottom: 15px;
   margin-bottom: 30px;
 }
@@ -122,10 +165,22 @@ input[disabled] {
   max-width: 150px;
 }
 
+.details dt {
+  color: var(--text-muted);
+  font-size: 0.875em;
+}
+.details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.details dd + dt {
+  margin-top: 15px;
+}
+
 .unsub-all {
   margin-top: 30px;
   padding-top: 30px;
-  border-top: 1px solid #eee;
+  border-top: 1px solid var(--line);
 }
 
 .row {
@@ -139,14 +194,14 @@ input[disabled] {
     margin: 0 0 5px 0;
 
     &:hover {
-      background: #f8f8f8;
+      background: var(--row-hover);
     }
   }
   .lists .description {
     margin: 0 0 15px 0;
     font-size: 0.875em;
     line-height: 1.3rem;
-    color: #888;
+    color: var(--text-faint);
     margin-left: 25px;
   }
   .lists .rss {
@@ -171,7 +226,7 @@ input[disabled] {
 }
   .archive .date {
     display: block;
-    color: #666;
+    color: var(--text-muted);
     font-size: 0.875em;
   }
   .archive li {
@@ -205,17 +260,17 @@ input[disabled] {
 footer.container {
   margin-top: 15px;
   text-align: center;
-  color: #aaa;
+  color: var(--text-footer);
   font-size: 0.775em;
   margin-top: 30px;
   margin-bottom: 30px;
 }
   footer a {
-    color: #aaa;
+    color: var(--text-footer);
     text-decoration: none;
   }
   footer a:hover {
-    color: #111;
+    color: var(--text);
   }
 
 @media screen and (max-width: 650px) {
