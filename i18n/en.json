@@ -503,7 +503,7 @@
     "public.privacyWipeHelp": "Delete all your subscriptions and related data permanently.",
     "public.subConfirmed": "Subscribed successfully.",
     "public.subName": "Name (optional)",
-    "public.subOptinPending": "An e-mail has been sent to you to confirm your subscription(s).",
+    "public.subOptinPending": "Check your e-mail and confirm the subscription with the link in the message. If the address is already on the list, no new message is sent.",
     "public.subPrivateList": "Private list",
     "public.unsubFull": "Also block all future emails from this service.",
     "public.unsubHelp": "Do you want to unsubscribe from this mailing list?",

@@ -85,7 +85,7 @@ async function subscribe(page, { email, name }) {
     page.locator('button[type=submit]').click(),
   ]);
   // A missing SMTP config surfaces a retry message instead of a success one.
-  await expect(page.locator('body')).toContainText(/has been sent|successfully|retry/i);
+  await expect(page.locator('body')).toContainText(/check your e-mail|successfully|retry/i);
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -152,6 +152,43 @@ test.describe('Forms', () => {
       const tos = (await getMail()).map((m) => m.Content.Headers.To[0]);
       return ['test0', 'test1'].every((n) => tos.some((t) => t.includes(`${n}@test.com`)));
     }).toBe(true);
+  });
+
+  test('names the address and only the chosen lists after subscribing', async ({ page }) => {
+    await page.goto(SUB_FORM);
+    await page.locator('input[name=email]').fill('Shown+tag@test.com');
+    await page.getByLabel('test-list').uncheck();
+    await page.locator('button[type=submit]').click();
+
+    await expect(page.locator('.details dd')).toHaveText(['shown+tag@test.com', 'Opt-in list']);
+
+    // A confirmed subscriber gets no e-mail, but the page must not reveal that.
+    const first = await page.locator('.wrap').innerText();
+    const sub = (await (await page.request.get('/api/subscribers')).json())
+      .data.results.find((s) => s.email === 'shown+tag@test.com');
+    const res = await page.request.put('/api/subscribers/lists', {
+      data: { ids: [sub.id], action: 'add', target_list_ids: sub.lists.map((l) => l.id), status: 'confirmed' },
+    });
+    expect(res.ok()).toBeTruthy();
+
+    await page.goto(SUB_FORM);
+    await page.locator('input[name=email]').fill('shown+tag@test.com');
+    await page.getByLabel('test-list').uncheck();
+    await page.locator('button[type=submit]').click();
+    await expect(page.locator('.details')).toBeVisible();
+    expect(await page.locator('.wrap').innerText()).toBe(first);
+  });
+
+  test('follows the dark mode of the browser on public pages', async ({ page }) => {
+    const colors = () => page.evaluate(() => [document.body, document.querySelector('.wrap'), document.querySelector('input[name=email]')]
+      .map((el) => getComputedStyle(el).backgroundColor));
+
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto(SUB_FORM);
+    expect(await colors()).toEqual(['rgb(249, 249, 249)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)']);
+
+    await page.emulateMedia({ colorScheme: 'dark' });
+    expect(await colors()).toEqual(['rgb(17, 18, 20)', 'rgb(27, 29, 32)', 'rgb(27, 29, 32)']);
   });
 
   test('unsubscribes from a list and then blocklists', async ({ page }) => {

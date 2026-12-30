@@ -495,7 +495,7 @@
     "public.privacyWipeHelp": "Poista kaikki tilauksesi sekä niihin liittyvät tiedot pysyvästi.",
     "public.subConfirmed": "Postituslistan tilaus onnistui.",
     "public.subName": "Nimi (ei pakollinen)",
-    "public.subOptinPending": "Sinulle on lähetetty sähköpostiviesti, josta sinun täytyy vahvistaa tilauksesi.",
+    "public.subOptinPending": "Tarkista sähköpostisi ja vahvista tilaus viestissä olevasta linkistä. Jos osoite on jo listalla, uutta viestiä ei tule.",
     "public.subPrivateList": "Yksityinen lista",
     "public.unsubFull": "Estä myös kaikki tulevat sähköpostit tästä palvelusta.",
     "public.unsubHelp": "Haluatko erota tältä postituslistalta?",
