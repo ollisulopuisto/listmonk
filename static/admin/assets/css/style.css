@@ -1198,6 +1198,18 @@ td > .empty-state {
     padding-top: var(--space-4);
 }
 
+.media-fragment .sidebar-content {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    margin: 0;
+    padding: 0;
+
+    > .title {
+        display: none;
+    }
+}
+
 /* Inside the picker, editing a file fills the window instead of opening a second one in it. */
 .media-fragment .media-preview {
     border: 0;

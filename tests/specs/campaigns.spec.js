@@ -727,7 +727,15 @@ for (const format of ['richtext', 'visual']) {
         const dialog = page.locator('richtext-editor dialog[open]');
         await button(dialog, 'Media').click();
         const picker = page.frameLocator('.media-picker-modal iframe');
+
+        // The image window is out of sight while the media window is open and comes back after it.
+        await expect(picker.getByRole('link', { name: media.filename, exact: true })).toBeVisible();
+        await expect(dialog).toBeHidden();
+        await button(page.locator('.media-picker-modal'), 'Close').click();
+        await expect(dialog).toBeVisible();
+        await button(dialog, 'Media').click();
         await picker.getByRole('link', { name: media.filename, exact: true }).click();
+        await expect(dialog).toBeVisible();
         await expect(dialog.locator('input[name="src"]')).toHaveValue(media.url);
         await dialog.getByRole('checkbox', { name: 'Embed', exact: true }).setChecked(embed);
         await button(dialog, 'Insert').click();

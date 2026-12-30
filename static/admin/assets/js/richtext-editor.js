@@ -703,6 +703,8 @@ class RichtextEditor extends HTMLElement {
     };
 
     d.querySelector('[data-rte-act="browse"]').onclick = () => {
+      // Show one window at a time: hide this one until the media window closes.
+      d.style.visibility = 'hidden';
       this.dispatchEvent(new CustomEvent('richtext-media', {
         bubbles: true,
         detail: {
@@ -710,6 +712,10 @@ class RichtextEditor extends HTMLElement {
             f.src.value = url;
             ratio = null;
             loadRatio(url);
+          },
+          onClose: () => {
+            d.style.visibility = '';
+            f.src.focus();
           },
         },
       }));

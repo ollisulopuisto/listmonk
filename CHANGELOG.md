@@ -15,7 +15,8 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 - Lists have an optional sender (`from_email`) for their double opt-in confirmations, so one install can confirm subscriptions from several domains. A subscriber who joins lists with different senders gets one confirmation per sender. Migration `v7.0.5`.
 
 ### Changed
-- The media window of the editors picks a file with one click on it, without a second window inside the first. It is larger, has one scrollbar and no repeated heading. The large view and the tags are under "Edit" in the file's menu.
+- The media window of the editors picks a file with one click on it, without a second window inside the first. It is larger, has one scrollbar and no repeated heading. The large view and the tags are under "Edit" in the file's menu. The image window of the rich text editor steps aside while the media window is open.
+- The preview windows and the visual editor no longer show a tooltip with their own name over the content.
 - After subscribing to a double opt-in list, the page (Finnish and English) asks to check the e-mail and says that no new message comes if the address is already on the list. It used to claim that one was always sent. The page is the same for everyone, so it does not reveal who is subscribed.
 - Campaign editor on phones: test, preview and save sit on one row that stays in view with the rich text tools while scrolling, new campaigns start as Markdown, and the visual editor is replaced by a note and the preview. Visual campaigns opened on a phone keep their content.
 - Promoting to production now asks for the version. Without one `deploy.sh` refused every promote. The promote job that ran on version tags is gone for the same reason; production moves only from "Promote to Production".
