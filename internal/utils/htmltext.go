@@ -257,8 +257,15 @@ func (w *textWriter) pop(stack *[]frame, a atom.Atom) (frame, bool) {
 		}
 
 		for j := len(s) - 1; j > i; j-- {
-			if s[j].a == atom.A {
+			switch s[j].a {
+			case atom.A:
 				w.link(s[j])
+			case atom.Pre:
+				// A <pre> that a parent's end tag closes stops being verbatim
+				// there, and still ends with the blank line its own end tag
+				// would have written.
+				w.pre = false
+				w.newline(2)
 			}
 		}
 
